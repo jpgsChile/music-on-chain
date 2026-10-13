@@ -1,7 +1,7 @@
 "use client";
 
 import { Track } from "@/types";
-import { calculatePurchaseBreakdown, formatUSDC } from "@/lib/purchase";
+import { calculatePurchaseBreakdown, formatPolicyTemplate, formatUSDC } from "@/lib/purchase";
 import { formatAddress } from "@/lib/utils";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
@@ -49,7 +49,6 @@ export default function PurchaseModal({
   const [showDetails, setShowDetails] = useState(false);
   const isBusy = isProcessing || isSuccess;
   const artistWallet = track.artist.walletAddress;
-  const amountToArtist = Number((track.price * 0.98).toFixed(6));
 
   useEffect(() => {
     if (!isOpen) {
@@ -75,9 +74,11 @@ export default function PurchaseModal({
     setErrorMessage(null);
 
     try {
+      // Catalog transfer matches the quoted buyer price. It does not withhold
+      // the protocol fee and does not settle an entitlement.
       const txHash = await payWithNative({
         to: artistWallet,
-        amount: amountToArtist,
+        amount: breakdown.trackPrice,
       });
 
       setIsSuccess(true);
@@ -161,8 +162,10 @@ export default function PurchaseModal({
                   <span className="text-foreground/70">{t.purchase.trackPrice}</span>
                   <span>${formatUSDC(breakdown.trackPrice)}</span>
                 </div>
+                <p className="text-xs text-foreground/60">{t.purchase.simulatedSale}</p>
+                <p className="text-xs text-foreground/60">{formatPolicyTemplate(t.purchase.creativePoolNote, { policyId: breakdown.policyId, version: breakdown.policyVersion, protocolFeeBps: breakdown.protocolFeeBps, convenienceFeeBps: 0 })}</p>
                 <div className="flex justify-between">
-                  <span className="text-foreground/70">{t.purchase.platformFee}</span>
+                  <span className="text-foreground/70">{formatPolicyTemplate(t.purchase.platformFee, { policyId: breakdown.policyId, version: breakdown.policyVersion, protocolFeeBps: breakdown.protocolFeeBps, convenienceFeeBps: 0 })}</span>
                   <span>-${formatUSDC(breakdown.platformFee)}</span>
                 </div>
                 <div className="flex justify-between font-medium pt-2 border-t border-border">

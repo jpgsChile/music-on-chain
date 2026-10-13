@@ -73,6 +73,7 @@ const assignments = [
   ["MOC_FAN_ECONOMY_CONTRACT_ID", CONTRACT, ["--no-sensitive"]],
   ["MOC_MATERIALIZER_PUBLIC_KEY", MATERIALIZER, ["--no-sensitive"]],
   ["MOC_SETTLEMENT_ADAPTER", "mock", ["--no-sensitive"]],
+  ["MOC_ECONOMIC_DEMO", "1", ["--no-sensitive"]],
 ];
 
 function add(name, value, flags) {

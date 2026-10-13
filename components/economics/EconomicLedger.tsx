@@ -23,6 +23,10 @@ type LedgerCopy = {
   execConfirmed: string;
   execSettledConfirmed: string;
   execSimulated: string;
+  declaredIncome: string;
+  simulatedSale: string;
+  verifiedPayment: string;
+  fundingUnrecorded: string;
   execFailed: string;
   execUnknown: string;
   execReference: string;
@@ -79,6 +83,7 @@ type EntitlementWire = {
   status: string;
   shareBps: number;
   amount: MoneyWire;
+  source?: { kind: string };
   execution?: {
     intentRef: string;
     lifecycle: string;
@@ -96,6 +101,9 @@ type RevenueWire = {
   workId: string | null;
   releaseId: string | null;
   ruleId: string;
+  funding?: string | null;
+  policyId?: string;
+  policyVersion?: number;
   gross: MoneyWire;
   net: MoneyWire;
   fees: { kind: string; bps: number; amount: MoneyWire }[];
@@ -109,6 +117,13 @@ function formatAmount(amount: MoneyWire) {
 function shortenRef(value: string): string {
   if (value.length <= 18) return value;
   return `${value.slice(0, 10)}…${value.slice(-6)}`;
+}
+
+function fundingLabel(copy: LedgerCopy, funding: string | null | undefined): string {
+  if (funding === "declared") return copy.declaredIncome;
+  if (funding === "simulated") return copy.simulatedSale;
+  if (funding === "verified") return copy.verifiedPayment;
+  return copy.fundingUnrecorded;
 }
 
 function executionLabel(copy: LedgerCopy, row: EntitlementWire): string {
@@ -269,8 +284,12 @@ export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? copy.error);
+      const protocol = Array.isArray(data.value?.fees)
+        ? data.value.fees.find((fee: { kind?: string }) => fee.kind === "protocol")
+        : undefined;
+      const percent = typeof data.value?.protocolFeeBps === "number" ? data.value.protocolFeeBps / 100 : null;
       setNotice(
-        `${copy.gross} ${formatAmount(data.value.gross)} · ${copy.protocolFee} ${formatAmount(data.value.fees[0].amount)} · ${copy.net} ${formatAmount(data.value.net)}`
+        `${copy.declaredIncome}${percent != null ? ` · ${percent}%` : ""} · ${copy.gross} ${formatAmount(data.value.gross)} · ${copy.protocolFee} ${protocol ? formatAmount(protocol.amount) : "—"} · ${copy.net} ${formatAmount(data.value.net)}`
       );
       await refreshLedger(selected.id);
     } catch (error) {
@@ -399,8 +418,10 @@ export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
                         {copy.originLabel} {selected.work?.title || selected.title} · {selected.title}
                       </p>
                       <p className="mt-1 text-foreground/70">
-                        {copy.gross} {formatAmount(row.gross)} · {copy.protocolFee}{" "}
-                        {protocol ? formatAmount(protocol.amount) : "—"} · {copy.net} {formatAmount(row.net)}
+                        {fundingLabel(copy, row.funding)}
+                        {protocol ? ` · ${protocol.bps / 100}%` : ""} · {copy.gross} {formatAmount(row.gross)} ·{" "}
+                        {copy.protocolFee} {protocol ? formatAmount(protocol.amount) : "—"} · {copy.net}{" "}
+                        {formatAmount(row.net)}
                       </p>
                     </li>
                   );
@@ -423,13 +444,15 @@ export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
                   const onChain = receipt ? isOnChainReceipt(receipt) : false;
                   const name = nameByActor.get(row.actorRef) ?? copy.beneficiaryLabel;
                   const percent = row.shareBps / 100;
+                  const protocolEntitlement = row.source?.kind === "protocol";
                   return (
                     <li
                       key={row.entitlementId}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/40 px-3 py-2 text-sm"
                     >
                       <span>
-                        {name} · {percent}% · {formatAmount(row.amount)} · {executionLabel(copy, row)}
+                        {protocolEntitlement ? copy.protocolFee : name} · {percent}% · {formatAmount(row.amount)} ·{" "}
+                        {executionLabel(copy, row)}
                         {row.execution?.intentRef ? (
                           <span className="mt-1 block text-xs text-foreground/45">
                             {copy.execIntent} {shortenRef(row.execution.intentRef)}

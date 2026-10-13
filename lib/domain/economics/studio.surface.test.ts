@@ -48,6 +48,7 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
   let file: string | undefined;
 
   afterEach(async () => {
+    delete process.env.MOC_TREASURY_ACTOR_REF;
     if (client) await closeIsolatedPrisma(client, file);
     client = undefined;
   });
@@ -111,9 +112,13 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
       distributionId: "dist:unlinked-historic",
       gross: money(1_000_000n, "USDC"),
       policy: MOC_PRODUCT_FEE_POLICY_V1,
+      protocolBeneficiary: "moc:actor:moc-treasury",
       rule: { ruleId: "solo-recorder", shares: [{ actorRef: owner, bps: 10_000, source: { kind: "rule" } }] },
       occurredAt: "2026-09-13T12:00:00.000Z",
     });
+
+    await client.actor.create({ data: { actorRef: "moc:actor:moc-treasury" } });
+    process.env.MOC_TREASURY_ACTOR_REF = "moc:actor:moc-treasury";
 
     const posted = await postRevenue(
       new NextRequest("http://localhost/api/economics/revenue", {
@@ -123,12 +128,17 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
           grossUnits: "1000000",
           asset: "USDC",
           scale: 6,
+          verified: true,
+          fundingStatus: "verified",
           workId: release.workId,
           releaseId: release.id,
         }),
       })
     );
     expect(posted.status).toBe(200);
+    const postedJson = await posted.json();
+    expect(postedJson.value.funding).toBe("declared");
+    expect(postedJson.value.protocolFeeBps).toBe(1000);
 
     const listed = await getParticipations(
       new NextRequest("http://localhost/api/participations", { headers: { cookie: ownerCookie } })
@@ -154,9 +164,11 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
     expect(ownerLedger.revenues[0].workId).toBe(release.workId);
     expect(ownerLedger.revenues[0].releaseId).toBe(release.id);
     expect(ownerLedger.revenues[0].revenueId).not.toBe("rev:unlinked-historic");
-    expect(ownerLedger.value).toHaveLength(2);
-    const bps = ownerLedger.value.map((row: { shareBps: number }) => row.shareBps).sort((a: number, b: number) => b - a);
+    const creativeRows = ownerLedger.value.filter((row: { source: { kind: string } }) => row.source.kind !== "protocol");
+    expect(creativeRows).toHaveLength(2);
+    const bps = creativeRows.map((row: { shareBps: number }) => row.shareBps).sort((a: number, b: number) => b - a);
     expect(bps).toEqual([8000, 2000]);
+    expect(ownerLedger.value.filter((row: { source: { kind: string } }) => row.source.kind === "protocol")).toHaveLength(1);
     expect(ownerLedger.value.every((row: { actorRef: string }) => row.actorRef.startsWith("moc:actor:"))).toBe(true);
     expect(ownerLedger.value.some((row: { actorRef: string }) => row.actorRef.startsWith("0x"))).toBe(false);
     expect(JSON.stringify(ownerLedger)).not.toMatch(/Maya Ruiz|Leo Vargas|Sofía Chen|Burn Again/);
@@ -220,7 +232,7 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
         headers: { cookie: ownerCookie },
       })
     );
-    expect((await again.json()).value).toHaveLength(2);
+    expect((await again.json()).value.filter((row: { source: { kind: string } }) => row.source.kind !== "protocol")).toHaveLength(2);
 
     const demo = buildDemoRoyaltyEngine();
     expect(demo.participants.some((row) => row.name === "Maya Ruiz")).toBe(true);

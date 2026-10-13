@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { calculateArtistStats, type ArtistStats } from "@/lib/dashboard";
 import { formatUSDC } from "@/lib/utils";
+import { formatPolicyTemplate } from "@/lib/purchase";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { useStudioIdentity } from "@/lib/identity/StudioIdentity";
@@ -96,7 +97,7 @@ export default function StudioDashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <StatCard title={t.metricRevenue} value={`$${formatUSDC(stats?.totalEarned || 0)}`} subtitle="USDC" />
             <StatCard title={t.metricSales} value={String(stats?.totalSales || 0)} />
-            <StatCard title={t.metricFees} value={`$${formatUSDC(stats?.totalPlatformFees || 0)}`} subtitle="USDC" />
+            <StatCard title={t.metricFees} value={`$${formatUSDC(stats?.totalPlatformFees || 0)}`} subtitle={formatPolicyTemplate(t.metricFeesHint)} />
           </div>
         </div>
       )}

@@ -46,6 +46,7 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
   let file: string | undefined;
 
   afterEach(async () => {
+    delete process.env.MOC_TREASURY_ACTOR_REF;
     if (client) await closeIsolatedPrisma(client, file);
     client = undefined;
   });
@@ -89,6 +90,9 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
       tracks: [{ title: "VENGEANCE", version: "", durationSec: 1, explicit: false, lyrics: "", previewUrl: null }],
     });
 
+    await client.actor.create({ data: { actorRef: "moc:actor:moc-treasury" } });
+    process.env.MOC_TREASURY_ACTOR_REF = "moc:actor:moc-treasury";
+
     const ownerCookie = await cookieFor(client, owner, ownerSubject);
     const carlosCookie = await cookieFor(client, carlos, carlosSubject);
     const pabloCookie = await cookieFor(client, pablo, pabloSubject);
@@ -121,7 +125,8 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     const ownerJson = await ownerLedger.json();
     expect(ownerLedger.status).toBe(200);
     expect(ownerJson.access).toBe("owner");
-    expect(ownerJson.value).toHaveLength(2);
+    expect(ownerJson.value.filter((row: { source: { kind: string } }) => row.source.kind !== "protocol")).toHaveLength(2);
+    expect(ownerJson.value.filter((row: { source: { kind: string } }) => row.source.kind === "protocol")).toHaveLength(1);
 
     const carlosReleases = await getReleases(new NextRequest("http://localhost/api/releases", { headers: { cookie: carlosCookie } }));
     expect((await carlosReleases.json()).value).toHaveLength(0);
@@ -151,7 +156,7 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     expect(carlosJson.value).toHaveLength(1);
     expect(carlosJson.value[0].actorRef).toBe(carlos);
     expect(carlosJson.value[0].shareBps).toBe(8000);
-    expect(carlosJson.value[0].amount.units).toBe("760000");
+    expect(carlosJson.value[0].amount.units).toBe("720000");
     expect(carlosJson.value.some((row: { actorRef: string }) => row.actorRef === pablo)).toBe(false);
 
     const pabloLedger = await getEntitlements(
@@ -161,7 +166,7 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     expect(pabloJson.value).toHaveLength(1);
     expect(pabloJson.value[0].actorRef).toBe(pablo);
     expect(pabloJson.value[0].shareBps).toBe(2000);
-    expect(pabloJson.value[0].amount.units).toBe("190000");
+    expect(pabloJson.value[0].amount.units).toBe("180000");
     expect(pabloJson.value.some((row: { actorRef: string }) => row.actorRef === carlos)).toBe(false);
 
     expect(

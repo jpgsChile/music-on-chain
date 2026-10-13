@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { calculateArtistStats, type ArtistStats } from "@/lib/dashboard";
 import { formatUSDC } from "@/lib/utils";
+import { formatPolicyTemplate } from "@/lib/purchase";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -220,7 +221,7 @@ export default function StudioSalesPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <StatCard title={d.metricRevenue} value={`$${formatUSDC(stats?.totalEarned || 0)}`} subtitle="USDC" />
               <StatCard title={d.metricSales} value={String(sales)} />
-              <StatCard title={d.metricFees} value={`$${formatUSDC(stats?.totalPlatformFees || 0)}`} subtitle="USDC" />
+              <StatCard title={d.metricFees} value={`$${formatUSDC(stats?.totalPlatformFees || 0)}`} subtitle={formatPolicyTemplate(d.metricFeesHint)} />
             </div>
           </div>
         )}
