@@ -8,6 +8,7 @@ evm_version = "paris"
 optimizer = true
 optimizer_runs = 200
 cache_path = "contracts/cache"
+fs_permissions = [{ access = "read", path = "./contracts/test/fixtures" }]
 
 [fmt]
 int_types = "long"
