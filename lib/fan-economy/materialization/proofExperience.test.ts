@@ -90,10 +90,10 @@ describe("stellar proof experience", () => {
     const es = getTranslations("es").studio.fanEconomy;
     const en = getTranslations("en").studio.fanEconomy;
     expect(es.stellarExplanation).toBe(
-      "Music On Chain registra primero el apoyo y su distribución. Stellar verifica criptográficamente la evidencia de esa operación."
+      "Music On Chain registra primero el apoyo y su distribución. Stellar verifica criptográficamente la evidencia de esa operación. Esa evidencia no es un pago ni una liquidación."
     );
     expect(en.stellarExplanation).toBe(
-      "Music On Chain first records the support and its revenue distribution. Stellar cryptographically verifies the evidence of that operation."
+      "Music On Chain first records the support and its revenue distribution. Stellar cryptographically verifies the evidence of that operation. That evidence is not a payment or a settlement."
     );
     expect(es.stellarVerifiedHeadline).toBe("Verificado en Stellar Testnet");
     expect(en.stellarVerifiedHeadline).toBe("Verified on Stellar Testnet");

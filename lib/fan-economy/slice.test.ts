@@ -696,6 +696,7 @@ describe("Fan Economy vertical slice", { timeout: 30_000 }, () => {
       distributionId: "dist-sale-1",
       gross: money(1_000_000n, "USDC"),
       policy: MOC_PRODUCT_FEE_POLICY_V1,
+      protocolBeneficiary: "moc:actor:moc-treasury",
       rule: { ruleId: "solo", shares: [{ actorRef: ARTIST, bps: 10_000, source: { kind: "participation", id: "p" } }] },
       sale: { saleId: "sale-rev-1", occurredAt: "2026-09-23T12:00:00.000Z" },
       occurredAt: "2026-09-23T12:00:00.000Z",

@@ -16,6 +16,7 @@ import { readSorobanTrustConfig } from "@/lib/fan-economy/trust/rpc";
 import { createSorobanMaterializationClient, keypairFromSecret } from "@/lib/fan-economy/trust/sorobanClient";
 import { createSorobanEventSource } from "@/lib/fan-economy/events/source";
 import { assertStellarTestnet } from "@/lib/fan-economy/trust/networkGuard";
+import { noteOutboxConfirmed } from "@/lib/fan-economy/outbox/processor";
 
 const WINDOW = 2_000;
 
@@ -168,6 +169,11 @@ export async function applyObservedEvent(event: ObservedEvent, deps: Deps): Prom
           transactionHash: event.transactionHash,
           ledger: event.ledger,
           materializationHash: canonical.materializationHash,
+        });
+        await noteOutboxConfirmed(tx, {
+          redemptionId: canonical.redemptionId,
+          materializationHash: canonical.materializationHash,
+          transactionHash: event.transactionHash,
         });
       }
     });

@@ -412,6 +412,35 @@ model Redemption {
   @@index([fanActorRef])
   @@index([rewardEntitlementId])
   chainEvidence       EconomicChainEvidence[]
+  publicationIntent   SorobanPublicationIntent?
+}
+
+/// Durable intention to publish Soroban evidence. Not a payment, not custody, and not settlement.
+model SorobanPublicationIntent {
+  id                 String     @id
+  operation          String
+  network            String
+  contractId         String
+  redemptionId       String     @unique
+  redemption         Redemption @relation(fields: [redemptionId], references: [id])
+  revenueId          String
+  economicHash       String
+  distributionHash   String
+  payload            Json
+  payloadHash        String
+  state              String
+  attemptCount       Int        @default(0)
+  nextAttemptAt      DateTime
+  lastError          String?
+  transactionHash    String?
+  leaseOwner         String?
+  leaseUntil         DateTime?
+  version            Int        @default(0)
+  recoveryCount      Int        @default(0)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([state, nextAttemptAt])
 }
 
 /// Verifiable Stellar evidence for an already committed redemption. Not Revenue and not settlement.

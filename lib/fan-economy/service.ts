@@ -506,6 +506,15 @@ async function readRedemption(client: PrismaClient | Tx, redemptionId: string, f
   };
 }
 
+export type RecordedRedemptionShare = {
+  redemptionId: string;
+  revenueId: string;
+  releaseId: string;
+  units: string;
+  scale: number;
+  shares: { actorRef: string; shareBps: number }[];
+};
+
 export async function redeemReward(
   input: {
     fanActorRef: string;
@@ -514,7 +523,8 @@ export async function redeemReward(
     redemptionId: string;
     releaseId: string;
   },
-  client: PrismaClient = getPrisma()
+  client: PrismaClient = getPrisma(),
+  recordAlongside?: (tx: Prisma.TransactionClient, recorded: RecordedRedemptionShare) => Promise<void>
 ) {
   const redemptionId = input.redemptionId.trim();
   if (!/^[A-Za-z0-9:_-]{8,80}$/.test(redemptionId)) throw new FanEconomyError("INVALID_REDEMPTION_ID");
@@ -605,6 +615,18 @@ export async function redeemReward(
         priorState: { consumedUnits: reward.consumedUnits },
         nextState: { revenueId, units: input.amount.units.toString() },
       });
+      if (recordAlongside) {
+        await recordAlongside(tx, {
+          redemptionId,
+          revenueId,
+          releaseId: release.id,
+          units: input.amount.units.toString(),
+          scale: input.amount.scale,
+          shares: assessed.entitlements
+            .filter((row) => row.source.kind !== "protocol")
+            .map((row) => ({ actorRef: row.actorRef, shareBps: row.shareBps })),
+        });
+      }
       return { idempotent: false };
     }, { timeout: 20_000 });
     const viewResult = await readRedemption(client, redemptionId, input.fanActorRef);

@@ -11,6 +11,7 @@ import type { PrismaClient } from "@prisma/client";
 import { readAuthorityCapability, readControlledCapability, readSorobanTrustConfig } from "@/lib/fan-economy/trust/rpc";
 import { createSorobanMaterializationClient, keypairFromSecret } from "@/lib/fan-economy/trust/sorobanClient";
 import { readRedemptionProof } from "@/lib/fan-economy/trust/testnetProof";
+import { processPublicationIntent, type PublicationChain } from "@/lib/fan-economy/outbox/processor";
 
 export function materializationChain(env: Record<string, string | undefined> = process.env): {
   chain: MaterializationChain;
@@ -44,6 +45,29 @@ export function materializationChain(env: Record<string, string | undefined> = p
   };
 }
 
+function asPublicationChain(chain: MaterializationChain): PublicationChain {
+  return {
+    async getRedemption(redemptionId) {
+      const row = await chain.getRedemption(redemptionId);
+      if (!row) return null;
+      return {
+        status: row.status,
+        materializationHash: row.materializationHash,
+        distributionHash: row.distributionHash,
+      };
+    },
+    async lockRedemption(input) {
+      const receipt = await chain.lockRedemption(input);
+      return {
+        transactionHash: receipt.transactionHash,
+        ledger: receipt.ledger,
+        status: receipt.redemption.status === "locked" ? "locked" : "unknown",
+        materializationHash: receipt.redemption.materializationHash,
+      };
+    },
+  };
+}
+
 function sorobanExecution(env: Record<string, string | undefined>): boolean {
   return env.MOC_TRUST_EXECUTION?.trim() === "soroban";
 }
@@ -55,6 +79,23 @@ export async function publishIfConfigured(
   env: Record<string, string | undefined> = process.env
 ): Promise<MaterializationProof | null> {
   if (!sorobanExecution(env)) return null;
+  const intent = await client.sorobanPublicationIntent.findUnique({ where: { redemptionId: input.redemptionId } });
+  if (intent) {
+    let chain: PublicationChain | null = null;
+    let target: { network: string; contractId: string } | undefined;
+    try {
+      const runtime = materializationChain(env);
+      if (runtime) {
+        chain = asPublicationChain(runtime.chain);
+        target = { network: runtime.network, contractId: runtime.contractId };
+      }
+    } catch (error) {
+      const code = error instanceof FanEconomyError ? error.code : "FAILED";
+      console.error("[materialization]", code);
+    }
+    await processPublicationIntent({ client, redemptionId: input.redemptionId, chain, target });
+    return null;
+  }
   let runtime: ReturnType<typeof materializationChain> = null;
   try {
     runtime = materializationChain(env);
@@ -84,6 +125,35 @@ export async function reconcileForActor(
   env: Record<string, string | undefined> = process.env
 ): Promise<{ decision: ReconciliationDecision; proof: MaterializationProof | { published: false; economicRecord: false } }> {
   const fanActorRef = await canonicalFanForReader(client, input.actorRef, input.redemptionId);
+  const intent = await client.sorobanPublicationIntent.findUnique({ where: { redemptionId: input.redemptionId } });
+  if (intent) {
+    let chain: PublicationChain | null = null;
+    let target: { network: string; contractId: string } | undefined;
+    if (sorobanExecution(env)) {
+      try {
+        const runtime = materializationChain(env);
+        if (runtime) {
+          chain = asPublicationChain(runtime.chain);
+          target = { network: runtime.network, contractId: runtime.contractId };
+        }
+      } catch (error) {
+        const code = error instanceof FanEconomyError ? error.code : "FAILED";
+        console.error("[materialization]", code);
+      }
+    }
+    await processPublicationIntent({ client, redemptionId: input.redemptionId, chain, target });
+    const proof = await readRedemptionProof({ redemptionId: input.redemptionId, fanActorRef }, client, env);
+    const current = await client.sorobanPublicationIntent.findUnique({ where: { redemptionId: input.redemptionId } });
+    const decision =
+      current?.state === "PERMANENT_CONFLICT"
+        ? "PAYLOAD_CONFLICT"
+        : current?.state === "CONFIRMED" && "verification" in proof && proof.verification === "verified"
+          ? "CONFIRMED"
+          : current?.state === "RETRYABLE_FAILURE" || current?.state === "SUBMITTED" || current?.state === "PROCESSING"
+            ? "RETRY_SAFE"
+            : "NOT_READY";
+    return { decision, proof };
+  }
   if (!sorobanExecution(env)) {
     return { decision: "NOT_READY", proof: await readRedemptionProof({ redemptionId: input.redemptionId, fanActorRef }, client, env) };
   }

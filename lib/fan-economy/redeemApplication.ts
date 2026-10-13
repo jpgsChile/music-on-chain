@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { getPrisma } from "@/lib/db";
 import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
 import { publishIfConfigured } from "@/lib/fan-economy/materialization/publish";
+import { enqueuePublicationIntent } from "@/lib/fan-economy/outbox/intent";
 import { redeemReward } from "@/lib/fan-economy/service";
 
 type RedeemInput = Parameters<typeof redeemReward>[0];
@@ -19,9 +20,12 @@ type Publisher = (
 export async function completeRedeemReward(
   input: RedeemInput,
   client: PrismaClient = getPrisma(),
-  publish: Publisher = publishIfConfigured
+  publish: Publisher = publishIfConfigured,
+  env: Record<string, string | undefined> = process.env
 ) {
-  const redemption = await redeemReward(input, client);
+  const redemption = await redeemReward(input, client, async (tx, recorded) => {
+    await enqueuePublicationIntent(tx, recorded, env);
+  });
   try {
     await publish({ redemptionId: redemption.redemptionId, fanActorRef: input.fanActorRef }, client);
   } catch (error) {

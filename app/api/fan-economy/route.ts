@@ -18,6 +18,7 @@ import { configuredTrust } from "@/lib/fan-economy/trust/configured";
 import { readTestnetProof } from "@/lib/fan-economy/trust/testnetProof";
 import { reconcileForActor } from "@/lib/fan-economy/materialization/publish";
 import { completeRedeemReward } from "@/lib/fan-economy/redeemApplication";
+import { recoverPublicationIntent } from "@/lib/fan-economy/outbox/processor";
 import { ingestConfiguredContractEvents } from "@/lib/fan-economy/events/ingest";
 import { acceptedMaterializationBody, canonicalFanForReader } from "@/lib/fan-economy/materialization/access";
 import { readProofCard } from "@/lib/fan-economy/materialization/proofCard";
@@ -154,6 +155,14 @@ export async function POST(request: NextRequest) {
             commandId: String(body.commandId ?? ""),
           }, prisma, trust),
         });
+      case "recoverPublicationIntent": {
+        const redemptionId = String(body.redemptionId ?? "").trim();
+        if (!redemptionId || "transactionHash" in body || "payload" in body || "contractId" in body) {
+          return NextResponse.json({ ok: false, error: "INVALID_BODY" }, { status: 400 });
+        }
+        const recovered = await recoverPublicationIntent({ client: prisma, redemptionId, actorRef });
+        return NextResponse.json({ ok: true, state: recovered.state });
+      }
       case "redeemReward": {
         const value = await completeRedeemReward({
           fanActorRef: actorRef,
