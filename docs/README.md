@@ -108,6 +108,13 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [payments/MOC-PAY-001B-THREAT-MODEL.md](./payments/MOC-PAY-001B-THREAT-MODEL.md) | Payment threats, mitigations, and residual risk |
 | [payments/MOC-PAY-001B-IMPLEMENTATION-ROADMAP.md](./payments/MOC-PAY-001B-IMPLEMENTATION-ROADMAP.md) | Proposed phases PAY-001C through PAY-005. Not an execution permit |
 | [payments/MOC-PAY-001B-CTO-DECISIONS.md](./payments/MOC-PAY-001B-CTO-DECISIONS.md) | Approved rules versus decisions still open |
+| [payments/MOC-PAY-001C-IMPLEMENTATION.md](./payments/MOC-PAY-001C-IMPLEMENTATION.md) | Local simulated purchase vertical. Not a real payment |
+| [payments/MOC-PAY-001C-TEST-MATRIX.md](./payments/MOC-PAY-001C-TEST-MATRIX.md) | Cases covered on ephemeral PostgreSQL |
+| [payments/MOC-PAY-001C-SECURITY-BOUNDARIES.md](./payments/MOC-PAY-001C-SECURITY-BOUNDARIES.md) | Fail-closed simulation, session authority, and what stays blocked |
+| [payments/MOC-PAY-001C-GAPS-TO-PAY-002.md](./payments/MOC-PAY-001C-GAPS-TO-PAY-002.md) | What this vertical does not prove |
+| [payments/MOC-PAY-001D-HARDENING-REPORT.md](./payments/MOC-PAY-001D-HARDENING-REPORT.md) | Findings and local fixes before any consolidation |
+| [payments/MOC-PAY-001D-TEST-EVIDENCE.md](./payments/MOC-PAY-001D-TEST-EVIDENCE.md) | Suites executed and suites left unrun |
+| [payments/MOC-PAY-001D-INTEGRATION-READINESS.md](./payments/MOC-PAY-001D-INTEGRATION-READINESS.md) | Whether the simulated vertical can be consolidated locally |
 
 ### Domain features (PoC / evolving)
 
