@@ -116,6 +116,32 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [payments/MOC-PAY-001D-TEST-EVIDENCE.md](./payments/MOC-PAY-001D-TEST-EVIDENCE.md) | Suites executed and suites left unrun |
 | [payments/MOC-PAY-001D-INTEGRATION-READINESS.md](./payments/MOC-PAY-001D-INTEGRATION-READINESS.md) | Whether the simulated vertical can be consolidated locally |
 
+### Payments (verified payment design, not an implementation)
+
+| Document | Purpose |
+|----------|---------|
+| [payments/MOC-PAY-002A-AS-IS-DEPENDENCIES.md](./payments/MOC-PAY-002A-AS-IS-DEPENDENCIES.md) | What the verifier may reuse from the baseline |
+| [payments/MOC-PAY-002A-PAYMENT-CORRELATION.md](./payments/MOC-PAY-002A-PAYMENT-CORRELATION.md) | How a USDC transfer can be bound to one order |
+| [payments/MOC-PAY-002A-VERIFIER-ARCHITECTURE.md](./payments/MOC-PAY-002A-VERIFIER-ARCHITECTURE.md) | Server-side verifier. The client cannot set verified funding |
+| [payments/MOC-PAY-002A-FINALITY-AND-REORG.md](./payments/MOC-PAY-002A-FINALITY-AND-REORG.md) | Base L2 stages versus an economic verified transition |
+| [payments/MOC-PAY-002A-DOMAIN-AND-PERSISTENCE.md](./payments/MOC-PAY-002A-DOMAIN-AND-PERSISTENCE.md) | Evidence states and uniqueness without a migration |
+| [payments/MOC-PAY-002A-THREAT-MODEL.md](./payments/MOC-PAY-002A-THREAT-MODEL.md) | Payment attribution threats and the tests they require |
+| [payments/MOC-PAY-002A-TEST-STRATEGY.md](./payments/MOC-PAY-002A-TEST-STRATEGY.md) | Deterministic PAY-002B tests. No live chain in this phase |
+| [payments/MOC-PAY-002A-CTO-DECISIONS.md](./payments/MOC-PAY-002A-CTO-DECISIONS.md) | Recommendations still waiting for a decision |
+| [payments/MOC-PAY-002A1-CONTRACT-SPEC.md](./payments/MOC-PAY-002A1-CONTRACT-SPEC.md) | Atomic purchase contract shape. Not a Solidity implementation |
+| [payments/MOC-PAY-002A1-SNAPSHOT-AUTHORIZATION.md](./payments/MOC-PAY-002A1-SNAPSHOT-AUTHORIZATION.md) | How the contract would bind a server snapshot |
+| [payments/MOC-PAY-002A1-BENEFICIARY-POLICY.md](./payments/MOC-PAY-002A1-BENEFICIARY-POLICY.md) | When an order is payable, and what a wallet is not |
+| [payments/MOC-PAY-002A1-SECURITY-REVIEW.md](./payments/MOC-PAY-002A1-SECURITY-REVIEW.md) | Contract threats and verification beyond the event |
+| [payments/MOC-PAY-002A1-FINALITY-VERIFICATION.md](./payments/MOC-PAY-002A1-FINALITY-VERIFICATION.md) | RPC-observable finality without a confirmation count |
+| [payments/MOC-PAY-002A1-ACCOUNTING-AND-RECONCILIATION.md](./payments/MOC-PAY-002A1-ACCOUNTING-AND-RECONCILIATION.md) | Recognize and settle in one ledger commit. No second payout |
+| [payments/MOC-PAY-002A1-CTO-DECISIONS.md](./payments/MOC-PAY-002A1-CTO-DECISIONS.md) | Contract decisions still open |
+| [payments/MOC-PAY-002A2-EIP712-SPEC.md](./payments/MOC-PAY-002A2-EIP712-SPEC.md) | Exact purchase authorization schema. Not a deployed contract |
+| [payments/MOC-PAY-002A2-SIGNER-SECURITY.md](./payments/MOC-PAY-002A2-SIGNER-SECURITY.md) | Testnet signer rules. No key is created here |
+| [payments/MOC-PAY-002A2-RECIPIENTS-AND-GAS.md](./payments/MOC-PAY-002A2-RECIPIENTS-AND-GAS.md) | Sixteen-line cap and canonical recipient list |
+| [payments/MOC-PAY-002A2-ERC20-SECURITY.md](./payments/MOC-PAY-002A2-ERC20-SECURITY.md) | Atomic USDC pull and split, without a sweep |
+| [payments/MOC-PAY-002A2-VERIFICATION-AND-FINALITY.md](./payments/MOC-PAY-002A2-VERIFICATION-AND-FINALITY.md) | Event, Transfer proof, and finalized-head checks |
+| [payments/MOC-PAY-002A2-ACCOUNTING-INVARIANTS.md](./payments/MOC-PAY-002A2-ACCOUNTING-INVARIANTS.md) | One database transaction. No second settlement |
+| [payments/MOC-PAY-002A2-CTO-DECISION-MATRIX.md](./payments/MOC-PAY-002A2-CTO-DECISION-MATRIX.md) | What a local POC may assume, and what stays closed |
 ### Domain features (PoC / evolving)
 
 | Document | Purpose |

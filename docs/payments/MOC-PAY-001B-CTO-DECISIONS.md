@@ -7,7 +7,7 @@
 | **Status** | Draft |
 | **Owner** | Architecture |
 | **Last Updated** | 2026-10-13 |
-| **Related Documents** | [Hub](../README.md) · [Domain](./MOC-PAY-001B-DOMAIN.md) · [Ledger](./MOC-PAY-001B-LEDGER.md) · [Content delivery](./MOC-PAY-001B-CONTENT-DELIVERY.md) · [Governance](../governance/MOC-GOV-MASP-001-CTO-DECISION.md) |
+| **Related Documents** | [Hub](../README.md) · [Domain](./MOC-PAY-001B-DOMAIN.md) · [Ledger](./MOC-PAY-001B-LEDGER.md) · [Content delivery](./MOC-PAY-001B-CONTENT-DELIVERY.md) · [Governance](../governance/MOC-GOV-MASP-001-CTO-DECISION.md) · [PAY-002A decisions](./MOC-PAY-002A-CTO-DECISIONS.md) |
 
 <!-- doc-id: payments/MOC-PAY-001B-CTO-DECISIONS.md -->
 
