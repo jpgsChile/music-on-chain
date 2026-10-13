@@ -6,8 +6,8 @@
 | **Dependencies** | [Documentation Hub](./README.md) · [Standards](./_system/STANDARDS.md) · [ADR-011](./backend-architecture/adr/ADR-011-identity-tenancy.md) · Pinned artifact [`contracts/c-bind/1/release.json`](../contracts/c-bind/1/release.json) |
 | **Status** | Active |
 | **Owner** | Architecture / Identity |
-| **Last Updated** | 2026-09-13 |
-| **Related Documents** | [Hub](./README.md) · [ADR-011](./backend-architecture/adr/ADR-011-identity-tenancy.md) · [Artist Profile](./ARTIST_PROFILE.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [Value Objects](./data-model/03-value-objects.md) |
+| **Last Updated** | 2026-10-13 |
+| **Related Documents** | [Hub](./README.md) · [ADR-011](./backend-architecture/adr/ADR-011-identity-tenancy.md) · [Artist Profile](./ARTIST_PROFILE.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [Value Objects](./data-model/03-value-objects.md) · [MASP/2 local sovereignty](./MOC-MASP-P2-LOCAL-SOVEREIGNTY.md) · [MASP/6 governance package](./MOC-MASP-P6-GOVERNANCE.md) |
 
 <!-- doc-id: C-BIND.md -->
 

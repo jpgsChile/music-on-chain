@@ -6,8 +6,8 @@
 | **Dependencies** | [`_system/STANDARDS.md`](./_system/STANDARDS.md) |
 | **Status** | Active |
 | **Owner** | Documentation Steward |
-| **Last Updated** | 2026-10-06 |
-| **Related Documents** | [Standards](./_system/STANDARDS.md) · [Backend Architecture](./backend-architecture/README.md) · [Data Model](./data-model/README.md) · [Sprints](./sprints/README.md) · [C-BIND/1](./C-BIND.md) · [CDR index](./cdr/README.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [On-chain execution boundary](./MOC-ONCHAIN-EXECUTION-SETTLEMENT-BOUNDARY.md) · [Base settlement contract](./MOC-BASE-ONCHAIN-SETTLEMENT-CONTRACT.md) · [Base Sepolia deployment](./MOC-BASE-SEPOLIA-CONTROLLED-DEPLOYMENT.md) · [Dev/test environments](./MOC-DEVELOPMENT-TEST-ENVIRONMENT-ARCHITECTURE.md) · [Final Trust-Native validation](./MOC-FINAL-END-TO-END-WEB3-TRUST-NATIVE-ARCHITECTURE-VALIDATION.md) · [Stellar trust-native certification](./MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Persistent economic ledger](./MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [First real band pilot](./MOC-FIRST-REAL-BAND-PILOT.md) · [Root README](../README.md) · [Packages](../packages/README.md) |
+| **Last Updated** | 2026-10-13 |
+| **Related Documents** | [Standards](./_system/STANDARDS.md) · [Backend Architecture](./backend-architecture/README.md) · [Data Model](./data-model/README.md) · [Sprints](./sprints/README.md) · [C-BIND/1](./C-BIND.md) · [CDR index](./cdr/README.md) · [Governance index](./governance/README.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [On-chain execution boundary](./MOC-ONCHAIN-EXECUTION-SETTLEMENT-BOUNDARY.md) · [Base settlement contract](./MOC-BASE-ONCHAIN-SETTLEMENT-CONTRACT.md) · [Base Sepolia deployment](./MOC-BASE-SEPOLIA-CONTROLLED-DEPLOYMENT.md) · [Dev/test environments](./MOC-DEVELOPMENT-TEST-ENVIRONMENT-ARCHITECTURE.md) · [Final Trust-Native validation](./MOC-FINAL-END-TO-END-WEB3-TRUST-NATIVE-ARCHITECTURE-VALIDATION.md) · [Stellar trust-native certification](./MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Persistent economic ledger](./MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [First real band pilot](./MOC-FIRST-REAL-BAND-PILOT.md) · [Root README](../README.md) · [Packages](../packages/README.md) |
 
 ---
 
@@ -57,6 +57,14 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [vc-demo.md](./vc-demo.md) | Demo narrative for stakeholders |
 | [ARTIST_PROFILE.md](./ARTIST_PROFILE.md) | Artist profile / channel (PoC + evolution) |
 | [C-BIND.md](./C-BIND.md) | C-BIND/1 1.0.0 (CDR-008) consumption: Privy auth vs binding vs Actor |
+| [MOC-MASP-P2-LOCAL-SOVEREIGNTY.md](./MOC-MASP-P2-LOCAL-SOVEREIGNTY.md) | Local sovereignty MVP: versioned participation consent, signed export, offline verifier |
+| [MOC-MASP-P3-RIGHTS-TRUST.md](./MOC-MASP-P3-RIGHTS-TRUST.md) | Local rights persistence, dispute history, and signature trust |
+| [MOC-MASP-P4-STUDIO.md](./MOC-MASP-P4-STUDIO.md) | Artist Studio declarations, consent, agreements, disputes, and verifiable export |
+| [MOC-MASP-P5-JOURNEY.md](./MOC-MASP-P5-JOURNEY.md) | Authenticated studio journey, threat checks, signing-trust proposal, and migration rehearsal |
+| [MOC-MASP-P6-GOVERNANCE.md](./MOC-MASP-P6-GOVERNANCE.md) | Privy audit, signing policy, and release-candidate plan. Not a deployment authorization |
+| [governance/README.md](./governance/README.md) | CTO decision records. Distinct from ADR and CDR |
+| [governance/MOC-GOV-MASP-001-CTO-DECISION.md](./governance/MOC-GOV-MASP-001-CTO-DECISION.md) | 2026-10-13 CTO authorization of MASP/1. Conversational trace, not a cryptographic signature |
+| [MOC-IDENTITY-H1-SESSION-AUTHORITY.md](./MOC-IDENTITY-H1-SESSION-AUTHORITY.md) | Session authority audit. Binding is rechecked on sensitive requests. Reauthentication threshold is not activated |
 | [cdr/README.md](./cdr/README.md) | Canonical Decision Records: CDR vs ADR; CDR-008 pin; CDR-009 accepted 1.0.0 |
 | [cdr/CDR-009-fan-economy-reward-protocol.md](./cdr/CDR-009-fan-economy-reward-protocol.md) | Accepted Fan Economy & Reward Protocol 1.0.0 (2026-09-23) |
 | [MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) | Domain reconstruction: Actor, Work, Participation, Rights semantics |
