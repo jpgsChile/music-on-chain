@@ -29,6 +29,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# local databases
+/prisma/dev.db
+
 # Foundry / contract artifacts
 /contracts/out/
 /contracts/cache/
