@@ -86,6 +86,29 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [MOC-FIRST-REAL-BAND-PILOT.md](./MOC-FIRST-REAL-BAND-PILOT.md) | Controlled Studio pilot with a real band (Cleaver / Mirrors) |
 | [UPLOAD_WIZARD.md](./UPLOAD_WIZARD.md) | Upload / release wizard notes |
 
+### Payments (forensic audit, read-only)
+
+| Document | Purpose |
+|----------|---------|
+| [payments/MOC-PAY-001A-AS-IS.md](./payments/MOC-PAY-001A-AS-IS.md) | AS-IS purchase, ledger, and settlement paths at `ba53bf7`. Not an implementation |
+| [payments/MOC-PAY-001A-GAP-ANALYSIS.md](./payments/MOC-PAY-001A-GAP-ANALYSIS.md) | AS-IS → risk → TO-BE matrix for a minimal verifiable payment |
+| [payments/MOC-PAY-001A-DEPENDENCY-MAP.md](./payments/MOC-PAY-001A-DEPENDENCY-MAP.md) | Dependencies of that minimum. Stellar stays evidence, not a MOC migration |
+
+### Payments (architecture proposal, not an implementation)
+
+| Document | Purpose |
+|----------|---------|
+| [payments/MOC-PAY-001B-DOMAIN.md](./payments/MOC-PAY-001B-DOMAIN.md) | Purchase, evidence, and grant aggregates. Reuses the economic kernel |
+| [payments/MOC-PAY-001B-MONEY-MODEL.md](./payments/MOC-PAY-001B-MONEY-MODEL.md) | Atomic units, USDC versus native value, fees, and rounding |
+| [payments/MOC-PAY-001B-ECONOMIC-SNAPSHOT.md](./payments/MOC-PAY-001B-ECONOMIC-SNAPSHOT.md) | Immutable price, policy, and participation snapshot |
+| [payments/MOC-PAY-001B-STATE-MACHINES.md](./payments/MOC-PAY-001B-STATE-MACHINES.md) | Separate lifecycles for order, payment, obligation, settlement, and access |
+| [payments/MOC-PAY-001B-LEDGER.md](./payments/MOC-PAY-001B-LEDGER.md) | Obligation journal versus controlled funds |
+| [payments/MOC-PAY-001B-SETTLEMENT-OPTIONS.md](./payments/MOC-PAY-001B-SETTLEMENT-OPTIONS.md) | Atomic split, deferred settlement, and direct payments |
+| [payments/MOC-PAY-001B-CONTENT-DELIVERY.md](./payments/MOC-PAY-001B-CONTENT-DELIVERY.md) | Access grant after verified payment |
+| [payments/MOC-PAY-001B-THREAT-MODEL.md](./payments/MOC-PAY-001B-THREAT-MODEL.md) | Payment threats, mitigations, and residual risk |
+| [payments/MOC-PAY-001B-IMPLEMENTATION-ROADMAP.md](./payments/MOC-PAY-001B-IMPLEMENTATION-ROADMAP.md) | Proposed phases PAY-001C through PAY-005. Not an execution permit |
+| [payments/MOC-PAY-001B-CTO-DECISIONS.md](./payments/MOC-PAY-001B-CTO-DECISIONS.md) | Approved rules versus decisions still open |
+
 ### Domain features (PoC / evolving)
 
 | Document | Purpose |
