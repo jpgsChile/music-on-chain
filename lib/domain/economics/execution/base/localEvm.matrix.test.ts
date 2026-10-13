@@ -137,6 +137,7 @@ describe("Local EVM matrix (no faucet, no Base Sepolia)", () => {
         shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }],
       },
       occurredAt: TIME,
+      funding: "verified",
     });
     await openSettlementIntent(economics, execution, {
       entitlementId: (await economics.listEntitlements(ACTOR))[0].entitlementId,
@@ -210,6 +211,7 @@ describe("Local EVM matrix (no faucet, no Base Sepolia)", () => {
         shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }],
       },
       occurredAt: TIME,
+      funding: "verified",
     });
     await openSettlementIntent(economics, execution, {
       entitlementId: (await economics.listEntitlements(ACTOR))[0].entitlementId,
@@ -269,6 +271,7 @@ describe("Local EVM matrix (no faucet, no Base Sepolia)", () => {
         shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }],
       },
       occurredAt: TIME,
+      funding: "verified",
     });
     const intent = await openSettlementIntent(economics, execution, {
       entitlementId: (await economics.listEntitlements(ACTOR))[0].entitlementId,

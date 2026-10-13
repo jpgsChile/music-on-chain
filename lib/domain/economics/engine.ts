@@ -102,6 +102,9 @@ export function recordRevenue(input: {
   origin?: Revenue["origin"];
   workId?: string;
   releaseId?: string;
+  /** Required when the protocol fee units are positive. Not a creative share. */
+  protocolBeneficiary?: ActorRef;
+  funding?: Revenue["funding"];
 }): AssessedRevenue {
   const occurredAt = nowIso(input.occurredAt);
   const origin = input.origin ?? {
@@ -119,6 +122,7 @@ export function recordRevenue(input: {
     policyId: input.policy.policyId,
     policyVersion: input.policy.version,
     status: "recorded",
+    funding: input.funding,
   };
   const assessment = assessFees(revenue.revenueId, revenue.gross, input.policy);
   const distribution = applyDistributionRule(
@@ -136,10 +140,42 @@ export function recordRevenue(input: {
       amount: row.amount,
       shareBps: row.bps,
       source: row.source,
-      status: "accrued",
+      status: "accrued" as const,
       createdAt: occurredAt,
     })
   );
+  const protocolLine = assessment.fees.find((line) => line.kind === "protocol");
+  const protocolUnits = protocolLine?.amount.units ?? 0n;
+  if (protocolUnits > 0n) {
+    const beneficiary = input.protocolBeneficiary?.trim() ?? "";
+    if (!beneficiary) throw new Error("TREASURY_ACTOR_REQUIRED");
+    if (looksLikeWallet(beneficiary)) throw new Error("WALLET_IS_NOT_BENEFICIARY");
+    if (!beneficiary.startsWith("moc:actor:")) throw new Error("TREASURY_ACTOR_INVALID");
+    if (distribution.allocations.some((row) => row.actorRef === beneficiary)) {
+      throw new Error("PROTOCOL_BENEFICIARY_NOT_COLLABORATOR");
+    }
+    entitlements.push({
+      entitlementId: `${revenue.revenueId}:ent:protocol`,
+      actorRef: beneficiary,
+      revenueId: revenue.revenueId,
+      distributionId: `${distribution.distributionId}:protocol`,
+      amount: protocolLine!.amount,
+      shareBps: input.policy.protocolFeeBps,
+      source: { kind: "protocol", id: input.policy.policyId },
+      status: "accrued",
+      createdAt: occurredAt,
+    });
+  }
+  const convenienceUnits =
+    assessment.fees.find((line) => line.kind === "convenience")?.amount.units ?? 0n;
+  if (convenienceUnits === 0n) {
+    const creativeUnits = entitlements
+      .filter((row) => row.source.kind !== "protocol")
+      .reduce((sum, row) => sum + row.amount.units, 0n);
+    if (protocolUnits + creativeUnits !== input.gross.units) {
+      throw new Error("GROSS_NOT_CONSERVED");
+    }
+  }
   const events: EconomicEvent[] = [
     {
       type: "RevenueRecorded",

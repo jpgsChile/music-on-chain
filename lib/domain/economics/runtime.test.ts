@@ -5,6 +5,7 @@ import { createExecutionRequest, createSettlementIntent } from "./execution/inte
 import { isBaseSettlementAdapter } from "./execution/sessionSettlement";
 import {
   requireBaseSettlementEnv,
+  mockSettlementAllowed,
   settlementAdapterMode,
 } from "./execution/base/env";
 import { getSettlementAdapter, resetSettlementAdapterCache, resolveSettlementAdapter } from "./runtime";
@@ -35,9 +36,13 @@ describe("Studio settlement adapter selection", () => {
     resetSettlementAdapterCache();
   });
 
-  it("defaults to mock and keeps mock CONFIRMED off-chain", async () => {
-    expect(settlementAdapterMode({})).toBe("mock");
-    const adapter = resolveSettlementAdapter({ MOC_SETTLEMENT_ADAPTER: "mock" });
+  it("does not default to mock and keeps an explicit demo mock off-chain", async () => {
+    expect(() => settlementAdapterMode({})).toThrow("SETTLEMENT_ADAPTER_UNCONFIGURED");
+    expect(() => settlementAdapterMode({ MOC_SETTLEMENT_ADAPTER: "mock" })).toThrow(
+      "MOCK_SETTLEMENT_FORBIDDEN"
+    );
+    expect(mockSettlementAllowed({ VITEST: "true" })).toBe(true);
+    const adapter = resolveSettlementAdapter({ MOC_SETTLEMENT_ADAPTER: "mock", VITEST: "true" });
     expect(isBaseSettlementAdapter(adapter)).toBe(false);
     const entitlement = {
       entitlementId: "e-1",

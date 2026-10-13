@@ -35,6 +35,7 @@ describe("Base settlement integration", () => {
           shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }],
         },
         occurredAt: TIME,
+        funding: "verified",
       });
       const entitlement = (await economics.listEntitlements(ACTOR))[0];
       const actor = createActor(ACTOR);

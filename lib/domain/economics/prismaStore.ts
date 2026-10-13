@@ -17,6 +17,11 @@ function writesOwnTransaction(client: EconomicsClient): client is PrismaClient {
   return "$transaction" in client && typeof client.$transaction === "function";
 }
 
+function readFunding(value: string | null | undefined): "declared" | "simulated" | "verified" | undefined {
+  if (value === "declared" || value === "simulated" || value === "verified") return value;
+  return undefined;
+}
+
 function readOriginKind(value: string): "sale" | "other" | "redemption" {
   if (value === "sale" || value === "other" || value === "redemption") return value;
   return "other";
@@ -78,6 +83,7 @@ function toAssessed(
     convenienceFeeBps: number;
     ruleId: string;
     status: string;
+    fundingStatus?: string | null;
     occurredAt: Date;
     entitlements: Parameters<typeof toEntitlement>[0][];
   }
@@ -92,7 +98,13 @@ function toAssessed(
     protocolFeeBps: row.protocolFeeBps,
     convenienceFeeBps: row.convenienceFeeBps,
   };
-  const entitlements = row.entitlements.map(toEntitlement);
+  const entitlements = row.entitlements.map(toEntitlement).sort((a, b) => {
+    if (a.source.kind === "protocol") return 1;
+    if (b.source.kind === "protocol") return -1;
+    return a.entitlementId.localeCompare(b.entitlementId);
+  });
+  const creative = entitlements.filter((item) => item.source.kind !== "protocol");
+  const funding = readFunding(row.fundingStatus);
   return {
     sale: row.saleId
       ? {
@@ -116,6 +128,7 @@ function toAssessed(
       policyId: row.policyId,
       policyVersion: row.policyVersion,
       status: row.status === "reversed" ? "reversed" : "recorded",
+      funding,
     },
     assessment: {
       revenueId: row.id,
@@ -128,10 +141,10 @@ function toAssessed(
       buyerPays: money(gross.units + convenience.units, row.asset, row.scale),
     },
     distribution: {
-      distributionId: entitlements[0]?.distributionId ?? `dist:${row.id}`,
+      distributionId: creative[0]?.distributionId ?? `dist:${row.id}`,
       revenueId: row.id,
       ruleId: row.ruleId,
-      allocations: entitlements.map((item) => ({
+      allocations: creative.map((item) => ({
         actorRef: item.actorRef,
         amount: item.amount,
         bps: item.shareBps,
@@ -176,6 +189,7 @@ export function createPrismaEconomicsStore(
             convenienceFeeBps: assessed.assessment.policy.convenienceFeeBps,
             ruleId: assessed.distribution.ruleId,
             status: assessed.revenue.status,
+            fundingStatus: assessed.revenue.funding ?? null,
             occurredAt: new Date(assessed.revenue.occurredAt),
           },
         });

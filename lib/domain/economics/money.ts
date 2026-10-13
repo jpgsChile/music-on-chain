@@ -17,6 +17,22 @@ export type MoneyJson = {
   asset: AssetCode;
 };
 
+/**
+ * Convert a major-unit price into integer minor units.
+ * Rejects values that are not exact at `scale`. Float columns such as
+ * MusicRelease.priceUsdc stay in place; a full integer migration is outside
+ * this phase. Call this at the kernel boundary instead of truncating quietly.
+ */
+export function priceToMinorUnits(price: number, scale = 6): bigint {
+  if (!Number.isFinite(price) || price < 0) throw new Error("PRICE_PRECISION_LOSS");
+  if (!Number.isInteger(scale) || scale < 0 || scale > 18) throw new Error("INVALID_SCALE");
+  const factor = 10 ** scale;
+  const scaled = price * factor;
+  const units = Math.round(scaled);
+  if (Math.abs(scaled - units) > 1e-4) throw new Error("PRICE_PRECISION_LOSS");
+  return BigInt(units);
+}
+
 export function money(
   units: bigint | number | string,
   asset: AssetCode,

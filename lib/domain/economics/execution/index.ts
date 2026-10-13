@@ -44,4 +44,6 @@ export {
   readBaseSettlementEnv,
   requireBaseSettlementEnv,
   settlementAdapterMode,
+  mockSettlementAllowed,
+  createBaseSettlementAdapterWithSigner,
 } from "./base/env";

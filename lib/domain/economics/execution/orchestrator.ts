@@ -9,6 +9,9 @@ import {
   intentMatchesEntitlement,
   requestDerivesFromIntent,
 } from "./intent";
+import { settlementEvidenceMismatch } from "./evidence";
+import { isSimulatedMockReceipt } from "./semantics";
+import { isBaseSettlementAdapter } from "./sessionSettlement";
 import type { ExecutionStore } from "./store";
 import { assertTransition, outcomeToLifecycle } from "./transitions";
 import type {
@@ -77,7 +80,7 @@ export async function applyExecutionReceipt(input: {
   settlementId?: string;
   occurredAt?: string;
 }): Promise<ExecuteSettlementResult> {
-  const receipt = input.receipt;
+  let receipt = input.receipt;
   if (receipt.intentRef !== input.intent.intentRef) {
     throw new Error("RECEIPT_INTENT_MISMATCH");
   }
@@ -91,12 +94,28 @@ export async function applyExecutionReceipt(input: {
     throw new Error("REQUEST_INTENT_MISMATCH");
   }
 
+  if (receipt.status === "CONFIRMED" && !isSimulatedMockReceipt(receipt)) {
+    const mismatch = settlementEvidenceMismatch(receipt, input.request, input.intent);
+    if (mismatch) {
+      receipt = {
+        ...receipt,
+        status: "UNKNOWN",
+        metadata: { ...receipt.metadata, evidence: mismatch },
+      };
+    } else {
+      const revenue = await input.economics.getRevenue(input.entitlement.revenueId);
+      if (revenue?.revenue.funding !== "verified") {
+        throw new Error("DECLARED_REVENUE_NOT_SETTLEABLE");
+      }
+    }
+  }
+
   const from = input.previousLifecycle ?? (await input.execution.lifecycle(input.intent.intentRef));
   const to = outcomeToLifecycle(receipt.status);
   assertTransition(from, to);
   await input.execution.putReceipt(receipt);
 
-  if (receipt.status !== "CONFIRMED") {
+  if (isSimulatedMockReceipt(receipt) || receipt.status !== "CONFIRMED") {
     return {
       intent: input.intent,
       request: input.request,
@@ -148,10 +167,66 @@ export async function executeSettlementIntent(input: {
   const entitlement = await input.economics.getEntitlement(intent.entitlementId);
   if (!entitlement) throw new Error("ENTITLEMENT_NOT_FOUND");
 
-  const lifecycle = await input.execution.lifecycle(intent.intentRef);
-  const latestReceipt = await input.execution.latestReceipt(intent.intentRef);
   const latestRequestList = await input.execution.listRequests(intent.intentRef);
   const latestRequest = latestRequestList[latestRequestList.length - 1];
+  const receipts = await input.execution.listReceipts(intent.intentRef);
+  const latestAny = receipts[receipts.length - 1] ?? null;
+  if (
+    latestAny &&
+    isSimulatedMockReceipt(latestAny) &&
+    latestAny.status === "CONFIRMED" &&
+    input.adapter.simulated
+  ) {
+    const simulatedRequest =
+      latestRequestList.find((row) => row.requestRef === latestAny.requestRef) ?? latestRequest;
+    if (simulatedRequest) {
+      return {
+        intent,
+        request: simulatedRequest,
+        receipt: latestAny,
+        entitlement,
+      };
+    }
+  }
+
+  if (latestAny && (latestAny.status === "UNKNOWN" || latestAny.status === "SUBMITTED")) {
+    const matched =
+      latestRequestList.find((row) => row.requestRef === latestAny.requestRef) ?? latestRequest;
+    if (matched && typeof input.adapter.reconcile === "function") {
+      const result = await Promise.resolve(
+        input.adapter.reconcile({ request: matched, previous: latestAny })
+      );
+      if (result.intentRef !== intent.intentRef || result.requestRef !== matched.requestRef) {
+        throw new Error("ADAPTER_RESULT_MISMATCH");
+      }
+      return await applyExecutionReceipt({
+        economics: input.economics,
+        execution: input.execution,
+        intent,
+        request: matched,
+        entitlement,
+        receipt: {
+          receiptRef: latestAny.receiptRef,
+          intentRef: intent.intentRef,
+          requestRef: matched.requestRef,
+          executionMode: matched.executionMode,
+          status: result.status,
+          externalRef: result.externalRef ?? latestAny.externalRef,
+          occurredAt: result.occurredAt,
+          metadata: { ...latestAny.metadata, ...result.metadata },
+        },
+        previousLifecycle: latestAny.status === "UNKNOWN" ? "unknown" : "submitted",
+        settlementId: input.settlementId,
+        occurredAt: input.occurredAt,
+      });
+    }
+    if (matched) {
+      return { intent, request: matched, receipt: latestAny, entitlement };
+    }
+  }
+
+  const lifecycle = await input.execution.lifecycle(intent.intentRef);
+  const latestReceipt = [...receipts].reverse().find((row) => !isSimulatedMockReceipt(row)) ?? null;
 
   if (lifecycle === "confirmed" && latestReceipt && latestRequest) {
     return {
@@ -198,6 +273,13 @@ export async function executeSettlementIntent(input: {
       receipt: latestReceipt,
       entitlement,
     };
+  }
+
+  if (isBaseSettlementAdapter(input.adapter)) {
+    const revenue = await input.economics.getRevenue(entitlement.revenueId);
+    if (revenue?.revenue.funding !== "verified") {
+      throw new Error("DECLARED_REVENUE_NOT_SETTLEABLE");
+    }
   }
 
   const priorRequests = await input.execution.listRequests(intent.intentRef);

@@ -1,3 +1,4 @@
+import { isSimulatedMockReceipt } from "./semantics";
 import type {
   ExecutionLifecycle,
   ExecutionRequest,
@@ -57,7 +58,8 @@ export function createMemoryExecutionStore(): ExecutionStore {
       receipts.push(receipt);
     },
     async lifecycle(intentRef) {
-      const latest = await this.latestReceipt(intentRef);
+      const rows = await this.listReceipts(intentRef);
+      const latest = [...rows].reverse().find((row) => !isSimulatedMockReceipt(row));
       if (!latest) return "pending";
       return outcomeToLifecycle(latest.status);
     },

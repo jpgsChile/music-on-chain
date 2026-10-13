@@ -107,8 +107,10 @@ describe("On-chain execution settlement boundary (tests 1–24)", () => {
     expect(result.receipt.metadata?.adapter).toBe("mock");
     expect(result.receipt.metadata?.simulated).toBe(true);
     expect(result.receipt.metadata?.onChain).toBe(false);
-    expect(result.entitlement.status).toBe("settled");
-    expect(result.settlement?.entitlementId).toBe(entitlement.entitlementId);
+    expect(result.entitlement.status).toBe("accrued");
+    expect(result.settlement).toBeUndefined();
+    expect(result.payment).toBeUndefined();
+    expect(await economics.hasSettlementFor(entitlement.entitlementId)).toBe(false);
   });
 
   it("TEST 7: Execution result distinguishes submitted / confirmed / failed", async () => {
@@ -208,7 +210,8 @@ describe("On-chain execution settlement boundary (tests 1–24)", () => {
       occurredAt: TIME,
     });
     expect(second.receipt.receiptRef).toBe(first.receipt.receiptRef);
-    expect(await economics.hasSettlementFor(entitlement.entitlementId)).toBe(true);
+    expect(await economics.hasSettlementFor(entitlement.entitlementId)).toBe(false);
+    expect(second.entitlement.status).toBe("accrued");
     expect(await execution.listReceipts(intent.intentRef)).toHaveLength(1);
   });
 
@@ -278,8 +281,9 @@ describe("On-chain execution settlement boundary (tests 1–24)", () => {
       actorRef: ACTOR,
       occurredAt: TIME,
     });
-    expect(result.payment?.settlementId).toBe(result.settlement?.settlementId);
-    expect(result.settlement?.actorRef).toBe(ACTOR);
+    expect(result.payment).toBeUndefined();
+    expect(result.settlement).toBeUndefined();
+    expect(result.entitlement.status).toBe("accrued");
   });
 
   it("TEST 14: Settlement does not change the Right", async () => {

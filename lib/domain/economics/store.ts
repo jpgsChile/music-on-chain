@@ -38,6 +38,11 @@ export function createMemoryEconomicsStore(seed?: AssessedRevenue[]): EconomicsS
       return revenues.has(revenueId);
     },
     async putAssessed(assessed) {
+      if (revenues.has(assessed.revenue.revenueId)) {
+        const error = new Error("DUPLICATE_REVENUE");
+        (error as Error & { code?: string }).code = "P2002";
+        throw error;
+      }
       ingest(assessed);
     },
     async getRevenue(revenueId) {
@@ -94,14 +99,29 @@ export async function recordRevenueOnce(
     origin?: Revenue["origin"];
     workId?: string;
     releaseId?: string;
+    protocolBeneficiary?: string;
+    funding?: Revenue["funding"];
   }
 ): Promise<AssessedRevenue> {
-  if (await store.hasRevenue(input.revenueId)) {
-    throw new Error("DUPLICATE_REVENUE");
-  }
+  const existing = await store.getRevenue(input.revenueId);
+  if (existing) return existing;
   const assessed = recordRevenue(input);
-  await store.putAssessed(assessed);
+  try {
+    await store.putAssessed(assessed);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const raced = await store.getRevenue(input.revenueId);
+      if (raced) return raced;
+    }
+    throw error;
+  }
   return assessed;
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: string }).code;
+  return code === "P2002";
 }
 
 export async function settleOnce(

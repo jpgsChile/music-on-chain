@@ -36,6 +36,7 @@ describe("Persistent economic ledger", { timeout: 20_000 }, () => {
       distributionId: "dist-persist-01",
       gross: money(1_000_000n, "USDC"),
       policy: MOC_PRODUCT_FEE_POLICY_V1,
+      protocolBeneficiary: "moc:actor:moc-treasury",
       rule: {
         ruleId: "duo",
         shares: [
@@ -46,7 +47,11 @@ describe("Persistent economic ledger", { timeout: 20_000 }, () => {
       occurredAt: TIME,
     });
     const loaded = await store.getRevenue("rev-persist-01");
-    expect(loaded?.entitlements).toHaveLength(2);
+    expect(loaded?.entitlements).toHaveLength(3);
+    expect(loaded?.entitlements.filter((row) => row.source.kind !== "protocol")).toHaveLength(2);
+    expect(loaded?.entitlements.find((row) => row.source.kind === "protocol")?.actorRef).toBe(
+      "moc:actor:moc-treasury"
+    );
     expect(loaded?.assessment.fees.some((line) => line.kind === "protocol")).toBe(true);
     expect(loaded?.distribution.allocations).toHaveLength(2);
     expect(await store.listEntitlements(ACTOR)).toHaveLength(1);
@@ -69,16 +74,16 @@ describe("Persistent economic ledger", { timeout: 20_000 }, () => {
     await client.$disconnect();
     client = await reopenPrisma(url);
     const again = createPrismaEconomicsStore(client);
-    await expect(
-      recordRevenueOnce(again, {
-        revenueId: "rev-persist-02",
-        distributionId: "dist-other",
-        gross: money(100n, "USDC"),
-        policy: { ...MOC_PRODUCT_FEE_POLICY_V1, protocolFeeBps: 0 },
-        rule: { ruleId: "solo", shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }] },
-        occurredAt: TIME,
-      })
-    ).rejects.toThrow("DUPLICATE_REVENUE");
+    const replay = await recordRevenueOnce(again, {
+      revenueId: "rev-persist-02",
+      distributionId: "dist-other",
+      gross: money(999n, "USDC"),
+      policy: { ...MOC_PRODUCT_FEE_POLICY_V1, protocolFeeBps: 1000, version: 2 },
+      rule: { ruleId: "solo", shares: [{ actorRef: ACTOR, bps: 10_000, source: { kind: "rule" } }] },
+      occurredAt: TIME,
+    });
+    expect(replay.revenue.gross.units).toBe(100n);
+    expect(replay.assessment.policy.protocolFeeBps).toBe(0);
   });
 
   it("PERSIST-03 intentRef survives process restart and retry is not a new settlement", async () => {
@@ -130,10 +135,12 @@ describe("Persistent economic ledger", { timeout: 20_000 }, () => {
       actorRef: ACTOR,
       occurredAt: TIME,
     });
-    expect(first.settlement?.settlementId).toBeDefined();
+    expect(first.settlement).toBeUndefined();
+    expect(first.payment).toBeUndefined();
+    expect(first.entitlement.status).toBe("accrued");
     expect(retry.receipt.requestRef).toBe(first.receipt.requestRef);
     expect(await economics2.listEntitlements(ACTOR)).toHaveLength(1);
-    expect(first.settlement?.settlementId).not.toBe(first.receipt.externalRef);
+    expect(await economics2.hasSettlementFor(entitlement.entitlementId)).toBe(false);
   });
 
   it("PERSIST-04 domain rights persist without tokens", async () => {

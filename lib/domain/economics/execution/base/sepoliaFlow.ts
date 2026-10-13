@@ -97,6 +97,7 @@ export async function runDomainSettlementOnSepolia(input: {
       shares: [{ actorRef: SEPOLIA_TEST_ACTOR, bps: 10_000, source: { kind: "rule" } }],
     },
     occurredAt: new Date().toISOString(),
+    funding: "verified",
   });
   const entitlement = (await economics.listEntitlements(SEPOLIA_TEST_ACTOR))[0];
   const intent = await openSettlementIntent(economics, execution, {

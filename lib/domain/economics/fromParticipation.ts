@@ -1,7 +1,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { getPrisma } from "@/lib/db";
 import { BPS_DENOMINATOR } from "./policy";
+import { percentToBps } from "./shareBps";
 import type { DistributionRule } from "./types";
+
+export { percentToBps } from "./shareBps";
 
 export type ParticipationShareRow = {
   id: string;
@@ -35,10 +38,6 @@ export function distributionRuleFromParticipations(
   const sum = shares.reduce((acc, share) => acc + share.bps, 0);
   if (sum !== BPS_DENOMINATOR) throw new Error("SHARES_MUST_SUM_TO_10000_BPS");
   return { ruleId: "from-participation", shares };
-}
-
-export function percentToBps(percent: number): number {
-  return Math.round(percent * 100);
 }
 
 export async function distributionRuleFromRelease(

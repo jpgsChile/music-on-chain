@@ -173,6 +173,8 @@ model EconomicRevenue {
   convenienceFeeBps   Int      @default(0)
   ruleId              String
   status              String                 @default("recorded")
+  /// declared | simulated | verified. Null on rows written before this column: not verified.
+  fundingStatus       String?
   occurredAt          DateTime
   createdAt           DateTime               @default(now())
   entitlements        EconomicEntitlement[]

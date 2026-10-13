@@ -13,6 +13,7 @@ export function createMockSettlementExecutionAdapter(options?: {
 }): SettlementExecutionAdapter {
   const outcome = options?.outcome ?? "CONFIRMED";
   return {
+    simulated: true as const,
     execute(request) {
       const externalRef =
         typeof options?.externalRef === "function"

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { money } from "../money";
+import { isSimulatedMockReceipt } from "./semantics";
 import { outcomeToLifecycle } from "./transitions";
 import type { ExecutionRequest, SettlementIntent, SettlementReceipt } from "./types";
 import type { ExecutionStore } from "./store";
@@ -162,7 +163,8 @@ export function createPrismaExecutionStore(client: PrismaClient): ExecutionStore
       });
     },
     async lifecycle(intentRef) {
-      const latest = await this.latestReceipt(intentRef);
+      const rows = await this.listReceipts(intentRef);
+      const latest = [...rows].reverse().find((row) => !isSimulatedMockReceipt(row));
       if (!latest) return "pending";
       return outcomeToLifecycle(latest.status);
     },

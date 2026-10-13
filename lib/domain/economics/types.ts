@@ -15,6 +15,15 @@ export type RevenueOrigin = {
   id: string;
 };
 
+/**
+ * How the gross was established.
+ * `declared` is an owner statement and is not a received payment.
+ * `simulated` is a demo quote.
+ * `verified` is set only by server code that holds payment evidence.
+ * Absent means a historical row: not verified, and not rewritten.
+ */
+export type RevenueFunding = "declared" | "simulated" | "verified";
+
 export type Revenue = {
   revenueId: string;
   origin: RevenueOrigin;
@@ -27,6 +36,7 @@ export type Revenue = {
   policyVersion: number;
   /** recorded until a canonical reversal marks it reversed. Sale rows stay recorded. */
   status: "recorded" | "reversed";
+  funding?: RevenueFunding;
 };
 
 export type FeeLine = {
@@ -48,7 +58,7 @@ export type DistributionShare = {
   actorRef: ActorRef;
   bps: number;
   source: {
-    kind: "participation" | "right" | "rule";
+    kind: "participation" | "right" | "rule" | "protocol";
     id?: string;
   };
 };

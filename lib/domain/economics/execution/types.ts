@@ -60,6 +60,8 @@ export type SettlementReconcileInput = {
 };
 
 export type SettlementExecutionAdapter = {
+  /** Present only on the in-process demo adapter. */
+  simulated?: true;
   execute(request: ExecutionRequest): ExecutionResult | Promise<ExecutionResult>;
   /** Optional. Used when a previous attempt is SUBMITTED or UNKNOWN. Mock adapters omit this. */
   reconcile?(input: SettlementReconcileInput): ExecutionResult | Promise<ExecutionResult>;

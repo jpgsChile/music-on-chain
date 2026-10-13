@@ -18,6 +18,7 @@ import {
   type ProtocolFeePolicy,
 } from "./index";
 
+const TREASURY = "moc:actor:moc-treasury";
 const ACTOR_A = "moc:actor:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const ACTOR_B = "moc:actor:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 const ACTOR_C = "moc:actor:cccccccc-cccc-cccc-cccc-cccccccccccc";
@@ -42,6 +43,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-1",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
@@ -55,6 +57,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-2",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
@@ -68,6 +71,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-3",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
@@ -140,6 +144,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-7",
       gross: money(999n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     };
@@ -161,6 +166,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-9",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
@@ -286,11 +292,16 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-15",
       gross: money(101n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
-    const distributed = withFee.entitlements.reduce((acc, row) => acc + row.amount.units, 0n);
+    const creative = withFee.entitlements.filter((row) => row.source.kind !== "protocol");
+    const distributed = creative.reduce((acc, row) => acc + row.amount.units, 0n);
+    const protocol = withFee.entitlements.find((row) => row.source.kind === "protocol");
     expect(distributed).toBe(withFee.assessment.netDistributable.units);
+    expect(protocol?.amount.units).toBe(withFee.assessment.fees.find((line) => line.kind === "protocol")?.amount.units);
+    expect((protocol?.amount.units ?? 0n) + distributed).toBe(withFee.revenue.gross.units);
   });
 
   it("TEST 16: Revenue provenance is reconstructable", () => {
@@ -299,6 +310,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-16",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       sale: { saleId: "sale-16", occurredAt: FIXED_TIME, workId: "work-16" },
       occurredAt: FIXED_TIME,
@@ -313,6 +325,7 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       distributionId: "dist-17",
       gross: money(1_000_000n, "USDC"),
       policy: policy(),
+      protocolBeneficiary: TREASURY,
       rule: splitAB,
       occurredAt: FIXED_TIME,
     });
@@ -437,7 +450,12 @@ describe("MOC Economic & Rights Foundation (tests 1–25)", () => {
       },
       occurredAt: FIXED_TIME,
     };
-    await recordRevenueOnce(store, input);
-    await expect(recordRevenueOnce(store, input)).rejects.toThrow("DUPLICATE_REVENUE");
+    const first = await recordRevenueOnce(store, input);
+    const replay = await recordRevenueOnce(store, { ...input, policy: policy() });
+    expect(replay.revenue.policyId).toBe(first.revenue.policyId);
+    expect(replay.revenue.policyVersion).toBe(first.revenue.policyVersion);
+    expect(replay.entitlements.map((row) => row.entitlementId)).toEqual(
+      first.entitlements.map((row) => row.entitlementId)
+    );
   });
 });

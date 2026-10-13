@@ -15,10 +15,21 @@ export type HostEnv = Record<string, string | undefined>;
 
 export type SettlementAdapterMode = "mock" | "base";
 
+/** Mock is opt-in for Vitest or an explicit demo flag. Production does not default to it. */
+export function mockSettlementAllowed(env: HostEnv = process.env): boolean {
+  if (env.VITEST === "true" || env.VITEST === "1") return true;
+  if (env.NODE_ENV === "test") return true;
+  return env.MOC_ECONOMIC_DEMO === "1";
+}
+
 export function settlementAdapterMode(env: HostEnv = process.env): SettlementAdapterMode {
-  const raw = (env.MOC_SETTLEMENT_ADAPTER ?? "mock").trim().toLowerCase();
-  if (raw === "" || raw === "mock") return "mock";
+  const raw = (env.MOC_SETTLEMENT_ADAPTER ?? "").trim().toLowerCase();
   if (raw === "base") return "base";
+  if (raw === "mock") {
+    if (!mockSettlementAllowed(env)) throw new Error("MOCK_SETTLEMENT_FORBIDDEN");
+    return "mock";
+  }
+  if (raw === "") throw new Error("SETTLEMENT_ADAPTER_UNCONFIGURED");
   throw new Error("UNKNOWN_SETTLEMENT_ADAPTER");
 }
 

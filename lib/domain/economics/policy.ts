@@ -17,7 +17,10 @@ export type ProtocolFeePolicy = {
 
 export const BPS_DENOMINATOR = 10_000;
 
-/** Product policy v1 — creator-first economics from the White Paper. */
+/**
+ * Historical sales policy. Rows already stored with this id and version
+ * keep these amounts. A retry must return that row, not this constant.
+ */
 export const MOC_PRODUCT_FEE_POLICY_V1: ProtocolFeePolicy = {
   policyId: "moc-product-fee-v1",
   version: 1,
@@ -25,7 +28,34 @@ export const MOC_PRODUCT_FEE_POLICY_V1: ProtocolFeePolicy = {
   convenienceFeeBps: 0,
 };
 
-/** Redemption MVP. Partitions nothing. Does not replace the sale policy. */
+/**
+ * Current sales policy.
+ * 1_000 bps (10%) is the protocol commission, payable to the treasury Actor.
+ * The other 9_000 bps (90%) is the creative pool before any explicit
+ * attributable cost. It is not a guaranteed net if a classified cost is
+ * later deducted from that pool.
+ * Creative shares still sum to 10_000 bps of the pool. MOC is not a
+ * collaborator in that sum.
+ * The existing convenience fee, when non-zero, is buyer-borne and is not
+ * taken from this pool. Do not invent additional fees.
+ */
+export const MOC_PRODUCT_FEE_POLICY_V2: ProtocolFeePolicy = {
+  policyId: "moc-product-fee-v2",
+  version: 2,
+  protocolFeeBps: 1000,
+  convenienceFeeBps: 0,
+};
+
+/** New sales use v2. Historical revenues keep the policy stored on the row. */
+export function currentSalesFeePolicy(): ProtocolFeePolicy {
+  return MOC_PRODUCT_FEE_POLICY_V2;
+}
+
+/**
+ * Fan Economy redemption. 0 bps. Reward units are not USDC and are not cash.
+ * This policy does not charge the sales commission again on the same fact.
+ * A reserve commitment is not custody of tokens.
+ */
 export const MOC_REDEMPTION_FEE_POLICY_V1: ProtocolFeePolicy = {
   policyId: "moc-redemption-fee-v1",
   version: 1,

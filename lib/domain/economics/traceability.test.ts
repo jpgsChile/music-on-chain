@@ -48,6 +48,7 @@ describe("Economic traceability and mock settlement semantics", { timeout: 20_00
   let file: string | undefined;
 
   afterEach(async () => {
+    delete process.env.MOC_TREASURY_ACTOR_REF;
     if (client) await closeIsolatedPrisma(client, file);
     client = undefined;
   });
@@ -75,6 +76,7 @@ describe("Economic traceability and mock settlement semantics", { timeout: 20_00
       distributionId: "dist:mirrors-1usdc",
       gross: money(1_000_000n, "USDC"),
       policy: MOC_PRODUCT_FEE_POLICY_V1,
+      protocolBeneficiary: "moc:actor:moc-treasury",
       rule: { ruleId: "solo-recorder", shares: [{ actorRef, bps: 10_000, source: { kind: "rule" } }] },
       occurredAt: TIME,
       workId: context.workId,
@@ -113,7 +115,8 @@ describe("Economic traceability and mock settlement semantics", { timeout: 20_00
     expect(settled.receipt.metadata?.adapter).toBe("mock");
     expect(settled.receipt.metadata?.simulated).toBe(true);
     expect(settled.receipt.metadata?.onChain).toBe(false);
-    expect(settled.settlement?.executionLayer).toBe("off-chain");
+    expect(settled.settlement).toBeUndefined();
+    expect(settled.entitlement.status).toBe("accrued");
 
     const retry = await executeSettlementIntent({
       economics,
@@ -188,6 +191,8 @@ describe("Economic traceability and mock settlement semantics", { timeout: 20_00
       releaseId: release.id,
     });
     expect(owned).toMatchObject({ workId: release.workId, releaseId: release.id });
+    await client.actor.create({ data: { actorRef: "moc:actor:moc-treasury" } });
+    process.env.MOC_TREASURY_ACTOR_REF = "moc:actor:moc-treasury";
     const res = await postRevenue(
       new NextRequest("http://localhost/api/economics/revenue", {
         method: "POST",
