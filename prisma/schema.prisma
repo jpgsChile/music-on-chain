@@ -524,3 +524,118 @@ model FanEconomyTransition {
 
   @@index([subjectId])
 }
+
+/// Versioned attributable assertion. Not DomainRight and not legal title.
+model RightsClaim {
+  id           String              @id
+  actorRef     String
+  objectKind   String
+  objectId     String
+  kind         String
+  statement    String
+  version      Int
+  state        String
+  versionHash  String
+  legalTitle   Boolean             @default(false)
+  supersedesId String?
+  createdAt    DateTime            @default(now())
+  parties      RightsClaimParty[]
+  consents     RightsConsent[]
+  evidences    RightsEvidence[]
+  agreements   RightsAgreementClaim[]
+  disputes     RightsDispute[]
+
+  @@unique([actorRef, objectKind, objectId, kind, version])
+  @@index([objectKind, objectId])
+  @@index([supersedesId])
+}
+
+model RightsClaimParty {
+  id       String      @id
+  claimId  String
+  claim    RightsClaim @relation(fields: [claimId], references: [id])
+  actorRef String
+
+  @@unique([claimId, actorRef])
+}
+
+model RightsConsent {
+  id          String      @id
+  claimId     String
+  claim       RightsClaim @relation(fields: [claimId], references: [id])
+  actorRef    String
+  payloadHash String
+  version     Int
+  createdAt   DateTime    @default(now())
+
+  @@unique([claimId, actorRef])
+  @@unique([actorRef, payloadHash])
+}
+
+model RightsAgreement {
+  id          String                 @id
+  versionHash String
+  state       String
+  legalTitle  Boolean                @default(false)
+  createdAt   DateTime               @default(now())
+  claims      RightsAgreementClaim[]
+
+  @@index([versionHash])
+}
+
+model RightsAgreementClaim {
+  agreementId String
+  claimId     String
+  agreement   RightsAgreement @relation(fields: [agreementId], references: [id])
+  claim       RightsClaim     @relation(fields: [claimId], references: [id])
+
+  @@id([agreementId, claimId])
+}
+
+model RightsDispute {
+  id               String               @id
+  claimId          String
+  claim            RightsClaim          @relation(fields: [claimId], references: [id])
+  openedBy         String
+  objectKind       String
+  objectId         String
+  version          Int
+  reason           String
+  state            String
+  settlementEffect String               @default("NONE")
+  createdAt        DateTime             @default(now())
+  events           RightsDisputeEvent[]
+  evidences        RightsEvidence[]
+
+  @@index([claimId])
+  @@index([openedBy])
+}
+
+model RightsDisputeEvent {
+  id         String        @id
+  disputeId  String
+  dispute    RightsDispute @relation(fields: [disputeId], references: [id])
+  fromState  String?
+  toState    String
+  actorRef   String
+  authority  String
+  reason     String
+  occurredAt DateTime
+
+  @@index([disputeId, occurredAt])
+}
+
+model RightsEvidence {
+  id          String         @id
+  claimId     String?
+  claim       RightsClaim?   @relation(fields: [claimId], references: [id])
+  disputeId   String?
+  dispute     RightsDispute? @relation(fields: [disputeId], references: [id])
+  contentHash String
+  locator     String
+  createdAt   DateTime       @default(now())
+
+  @@index([claimId])
+  @@index([disputeId])
+  @@index([contentHash])
+}
