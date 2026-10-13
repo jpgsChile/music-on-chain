@@ -14,7 +14,8 @@
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "next lint",
-    "test": "MOC_SETTLEMENT_ADAPTER=mock vitest run --exclude lib/domain/economics/execution/base/contract.test.ts --exclude lib/domain/economics/execution/base/integration.test.ts --exclude lib/domain/economics/execution/base/localEvm.matrix.test.ts --exclude lib/domain/economics/execution/base/sepolia.live.test.ts --exclude lib/domain/economics/execution/base/sepolia.fork.test.ts",
+    "build:harness": "node scripts/soroban/build-harness.mjs",
+    "test": "npm run build:harness && MOC_SETTLEMENT_ADAPTER=mock vitest run --exclude lib/domain/economics/execution/base/contract.test.ts --exclude lib/domain/economics/execution/base/integration.test.ts --exclude lib/domain/economics/execution/base/localEvm.matrix.test.ts --exclude lib/domain/economics/execution/base/sepolia.live.test.ts --exclude lib/domain/economics/execution/base/sepolia.fork.test.ts",
     "test:watch": "MOC_SETTLEMENT_ADAPTER=mock vitest",
     "test:e2e": "MOC_SETTLEMENT_ADAPTER=mock vitest run lib/domain/economics/execution/base/contract.test.ts lib/domain/economics/execution/base/integration.test.ts lib/domain/economics/execution/base/localEvm.matrix.test.ts",
     "test:fork": "vitest run lib/domain/economics/execution/base/sepolia.fork.test.ts",
@@ -22,7 +23,7 @@
     "test:sepolia": "vitest run lib/domain/economics/execution/base/sepolia.live.test.ts",
     "setup:sepolia-mockusdc": "npx tsx lib/domain/economics/execution/base/sepoliaSetup.cli.ts",
     "typecheck": "tsc --noEmit",
-    "test:fan-economy:trust-flow": "MOC_SETTLEMENT_ADAPTER=mock vitest run lib/fan-economy/trust/trustFlow.test.ts",
+    "test:fan-economy:trust-flow": "npm run build:harness && MOC_SETTLEMENT_ADAPTER=mock vitest run lib/fan-economy/trust/trustFlow.test.ts",
     "docs:validate": "node scripts/docs-validate.mjs"
   },
   "dependencies": {

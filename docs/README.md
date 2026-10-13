@@ -68,6 +68,7 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [integration/MOC-INT-001-PLAN.md](./integration/MOC-INT-001-PLAN.md) | Incremental consolidation plan. Does not execute commits |
 | [integration/MOC-INT-001-COMMIT-MATRIX.md](./integration/MOC-INT-001-COMMIT-MATRIX.md) | Proposed atomic commit sequence and validation matrix |
 | [integration/MOC-INT-001-DEPENDENCY-GRAPH.md](./integration/MOC-INT-001-DEPENDENCY-GRAPH.md) | Dependency graph of the uncommitted working tree |
+| [integration/MOC-INT-004-HARNESS-BUILD.md](./integration/MOC-INT-004-HARNESS-BUILD.md) | Native Soroban test harness build. Not a certified WASM or a toolchain pin |
 | [cdr/README.md](./cdr/README.md) | Canonical Decision Records: CDR vs ADR; CDR-008 pin; CDR-009 accepted 1.0.0 |
 | [cdr/CDR-009-fan-economy-reward-protocol.md](./cdr/CDR-009-fan-economy-reward-protocol.md) | Accepted Fan Economy & Reward Protocol 1.0.0 (2026-09-23) |
 | [MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) | Domain reconstruction: Actor, Work, Participation, Rights semantics |
