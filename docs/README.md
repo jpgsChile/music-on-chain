@@ -142,6 +142,18 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [payments/MOC-PAY-002A2-VERIFICATION-AND-FINALITY.md](./payments/MOC-PAY-002A2-VERIFICATION-AND-FINALITY.md) | Event, Transfer proof, and finalized-head checks |
 | [payments/MOC-PAY-002A2-ACCOUNTING-INVARIANTS.md](./payments/MOC-PAY-002A2-ACCOUNTING-INVARIANTS.md) | One database transaction. No second settlement |
 | [payments/MOC-PAY-002A2-CTO-DECISION-MATRIX.md](./payments/MOC-PAY-002A2-CTO-DECISION-MATRIX.md) | What a local POC may assume, and what stays closed |
+| [payments/MOC-PAY-002B-CONTRACT-IMPLEMENTATION.md](./payments/MOC-PAY-002B-CONTRACT-IMPLEMENTATION.md) | Local immutable purchase contract |
+| [payments/MOC-PAY-002B-TEST-EVIDENCE.md](./payments/MOC-PAY-002B-TEST-EVIDENCE.md) | Local EVM test evidence |
+| [payments/MOC-PAY-002B-GAS-REPORT.md](./payments/MOC-PAY-002B-GAS-REPORT.md) | Local gas against the provisional budget |
+| [payments/MOC-PAY-002B-SECURITY-FINDINGS.md](./payments/MOC-PAY-002B-SECURITY-FINDINGS.md) | Local security findings |
+| [payments/MOC-PAY-002B-BACKEND-INTEGRATION-CONTRACT.md](./payments/MOC-PAY-002B-BACKEND-INTEGRATION-CONTRACT.md) | Future backend integration surface |
+| [payments/MOC-PAY-002C-CONTRACT-SECURITY-AUDIT.md](./payments/MOC-PAY-002C-CONTRACT-SECURITY-AUDIT.md) | Local security audit of the purchase contract |
+| [payments/MOC-PAY-002C-ECDSA-PROVENANCE.md](./payments/MOC-PAY-002C-ECDSA-PROVENANCE.md) | OpenZeppelin ECDSA provenance |
+| [payments/MOC-PAY-002C-EIP712-CROSS-LANGUAGE.md](./payments/MOC-PAY-002C-EIP712-CROSS-LANGUAGE.md) | Solidity and TypeScript EIP-712 comparison |
+| [payments/MOC-PAY-002C-ABI-INTERFACE.md](./payments/MOC-PAY-002C-ABI-INTERFACE.md) | Typed ABI surface for a later backend |
+| [payments/MOC-PAY-002C-STATIC-ANALYSIS.md](./payments/MOC-PAY-002C-STATIC-ANALYSIS.md) | Slither and compiler findings |
+| [payments/MOC-PAY-002C-INTEGRATION-READINESS.md](./payments/MOC-PAY-002C-INTEGRATION-READINESS.md) | What a later integration may assume |
+
 ### Domain features (PoC / evolving)
 
 | Document | Purpose |
