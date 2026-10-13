@@ -148,6 +148,10 @@ model ParticipationInvite {
   tokenHash          String        @unique
   createdByActorRef  String
   acceptedAt         DateTime?
+  /// Hash of the accepted economic-participation payload. Null on historical accepts: not a fabricated consent.
+  consentPayloadHash String?
+  consentVersion     String?
+  consentPurpose     String?
   createdAt          DateTime      @default(now())
 
   @@index([tokenHash])

@@ -2,6 +2,33 @@ import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { hashSessionToken } from "@/lib/auth/actorSession";
 import { getPrisma } from "@/lib/db";
+import {
+  CONSENT_PURPOSE,
+  CONSENT_VERSION,
+  buildParticipationConsentPayload,
+  participationConsentHash,
+} from "@/lib/domain/sovereignty/consent";
+
+/** Test-only pause between the participation read and the invite read. */
+let acceptReadBarrier: (() => Promise<void>) | null = null;
+
+export function setAcceptReadBarrierForTests(barrier: (() => Promise<void>) | null): void {
+  if (process.env.NODE_ENV !== "test") throw new Error("TEST_ONLY");
+  acceptReadBarrier = barrier;
+}
+
+async function rejectConflictingConsent(
+  tx: Pick<PrismaClient, "participation">,
+  participationId: string,
+  callerActorRef: string
+): Promise<never> {
+  const bound = await tx.participation.findUnique({
+    where: { id: participationId },
+    select: { actorRef: true },
+  });
+  if (bound?.actorRef && bound.actorRef !== callerActorRef) throw new Error("ALREADY_BOUND");
+  throw new Error("CONSENT_VERSION_MISMATCH");
+}
 
 export type ParticipationBindingStatus = "pending" | "invited" | "bound";
 
@@ -39,40 +66,116 @@ export async function issueParticipationInvite(
       tokenHash,
       createdByActorRef: input.ownerActorRef,
       acceptedAt: null,
+      consentPayloadHash: null,
+      consentVersion: null,
+      consentPurpose: null,
     },
   });
   return { token };
 }
 
 export async function acceptParticipationInvite(
-  input: { token: string; actorRef: string },
+  input: { token: string; actorRef: string; expectedConsentHash?: string },
   client: PrismaClient = getPrisma()
-): Promise<{ participationId: string; actorRef: string }> {
+): Promise<{
+  participationId: string;
+  actorRef: string;
+  consentPayloadHash: string;
+  consentStatus: "VERIFIED";
+  legalTitle: false;
+  idempotent: boolean;
+}> {
   const token = input.token.trim();
   if (!token) throw new Error("INVALID_INVITE");
+  if (!input.actorRef.startsWith("moc:actor:")) throw new Error("INVALID_ACTOR");
   const tokenHash = hashSessionToken(token);
   const invite = await client.participationInvite.findUnique({
     where: { tokenHash },
-    include: { participation: { include: { release: { select: { actorRef: true } } } } },
+    include: { participation: { include: { release: { select: { id: true, actorRef: true } } } } },
   });
-  if (!invite || invite.acceptedAt) throw new Error("INVALID_INVITE");
-  if (invite.participation.actorRef) throw new Error("ALREADY_BOUND");
-  if (!input.actorRef.startsWith("moc:actor:")) throw new Error("INVALID_ACTOR");
+  if (!invite) throw new Error("INVALID_INVITE");
   if (invite.participation.release.actorRef === input.actorRef) {
     throw new Error("OWNER_CANNOT_ACCEPT_COLLABORATOR_INVITE");
   }
 
-  await client.$transaction(async (tx) => {
-    await tx.participation.update({
+  const decision = await client.$transaction(async (tx) => {
+    const current = await tx.participation.findUnique({
       where: { id: invite.participationId },
-      data: { actorRef: input.actorRef },
+      include: { release: { select: { id: true, actorRef: true } } },
     });
-    await tx.participationInvite.update({
-      where: { id: invite.id },
-      data: { acceptedAt: new Date() },
+    if (!current) throw new Error("PARTICIPATION_NOT_FOUND");
+    if (acceptReadBarrier) await acceptReadBarrier();
+    const stored = await tx.participationInvite.findUnique({
+      where: { participationId: current.id },
     });
+    if (!stored) throw new Error("PARTICIPATION_NOT_FOUND");
+    if (current.release.actorRef === input.actorRef) {
+      throw new Error("OWNER_CANNOT_ACCEPT_COLLABORATOR_INVITE");
+    }
+    const payload = buildParticipationConsentPayload({
+      participationId: current.id,
+      actorRef: input.actorRef,
+      role: current.role,
+      revenueSharePercent: current.revenueSharePercent,
+      releaseId: current.release.id,
+    });
+    const consentPayloadHash = participationConsentHash(payload);
+    if (current.actorRef && current.actorRef !== input.actorRef) throw new Error("ALREADY_BOUND");
+    if (input.expectedConsentHash && input.expectedConsentHash !== consentPayloadHash) {
+      await rejectConflictingConsent(tx, current.id, input.actorRef);
+    }
+    if (stored.acceptedAt && !stored.consentPayloadHash) {
+      throw new Error("LEGACY_CONSENT_UNVERIFIED");
+    }
+    if (stored.consentPayloadHash && stored.consentPayloadHash !== consentPayloadHash) {
+      await rejectConflictingConsent(tx, current.id, input.actorRef);
+    }
+    if (
+      current.actorRef === input.actorRef &&
+      stored.acceptedAt &&
+      stored.consentPayloadHash === consentPayloadHash
+    ) {
+      return { consentPayloadHash, idempotent: true as const };
+    }
+
+    if (!current.actorRef) {
+      const claimed = await tx.participation.updateMany({
+        where: { id: current.id, actorRef: null },
+        data: { actorRef: input.actorRef },
+      });
+      if (claimed.count !== 1) {
+        const winner = await tx.participation.findUnique({ where: { id: current.id } });
+        if (winner?.actorRef !== input.actorRef) throw new Error("ALREADY_BOUND");
+      }
+    }
+
+    const stamped = await tx.participationInvite.updateMany({
+      where: { id: stored.id, consentPayloadHash: null },
+      data: {
+        acceptedAt: stored.acceptedAt ?? new Date(),
+        consentPayloadHash,
+        consentVersion: CONSENT_VERSION,
+        consentPurpose: CONSENT_PURPOSE,
+      },
+    });
+    if (stamped.count !== 1) {
+      const again = await tx.participationInvite.findUnique({ where: { id: stored.id } });
+      if (again?.consentPayloadHash === consentPayloadHash) {
+        return { consentPayloadHash, idempotent: true as const };
+      }
+      await rejectConflictingConsent(tx, current.id, input.actorRef);
+    }
+    return { consentPayloadHash, idempotent: false as const };
   });
-  return { participationId: invite.participationId, actorRef: input.actorRef };
+
+  return {
+    participationId: invite.participationId,
+    actorRef: input.actorRef,
+    consentPayloadHash: decision.consentPayloadHash,
+    consentStatus: "VERIFIED",
+    legalTitle: false,
+    idempotent: decision.idempotent,
+  };
 }
 
 export type ParticipationInvitePreview = {

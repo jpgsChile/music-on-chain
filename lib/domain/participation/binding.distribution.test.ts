@@ -94,6 +94,7 @@ describe("Participant Actor binding and participation distribution", { timeout: 
   let file: string | undefined;
 
   afterEach(async () => {
+    delete process.env.MOC_TREASURY_ACTOR_REF;
     if (client) await closeIsolatedPrisma(client, file);
     client = undefined;
   });
@@ -207,7 +208,12 @@ describe("Participant Actor binding and participation distribution", { timeout: 
     const replayCarlos = await postAccept(
       jsonRequest("http://localhost/api/participations/accept", carlosCookie, { token: carlosToken })
     );
-    expect(replayCarlos.status).toBe(400);
+    expect(replayCarlos.status).toBe(200);
+    const replayJson = await replayCarlos.json();
+    expect(replayJson.value.idempotent).toBe(true);
+    expect(replayJson.value.actorRef).toBe(carlosActorRef);
+    expect(replayJson.value.legalTitle).toBe(false);
+    expect(replayJson.value.consentPayloadHash).toMatch(/^[0-9a-f]{64}$/);
 
     const boundRows = await client.participation.findMany({ where: { releaseId: release.id }, orderBy: { createdAt: "asc" } });
     expect(boundRows[0]?.actorRef).toBe(carlosActorRef);
@@ -250,11 +256,15 @@ describe("Participant Actor binding and participation distribution", { timeout: 
     expect(rule.shares.map((share) => share.bps).sort((a, b) => b - a)).toEqual([8000, 2000]);
     expect(rule.shares.reduce((sum, share) => sum + share.bps, 0)).toBe(10000);
 
+    await client.actor.create({ data: { actorRef: "moc:actor:moc-treasury" } });
+    process.env.MOC_TREASURY_ACTOR_REF = "moc:actor:moc-treasury";
+
     const spoof = await postRevenue(
       jsonRequest("http://localhost/api/economics/revenue", ownerCookie, {
         grossUnits: "1000000",
         asset: "USDC",
         scale: 6,
+        verified: true,
         workId: release.workId,
         releaseId: release.id,
         shares: [{ actorRef: ownerActorRef, bps: 10000, sourceKind: "rule" }],
@@ -264,17 +274,26 @@ describe("Participant Actor binding and participation distribution", { timeout: 
     expect(spoof.status).toBe(200);
     expect(spoofJson.value.workId).toBe(release.workId);
     expect(spoofJson.value.releaseId).toBe(release.id);
-    expect(spoofJson.value.entitlements).toHaveLength(2);
-    const amounts = spoofJson.value.entitlements
+    expect(spoofJson.value.funding).toBe("declared");
+    expect(spoofJson.value.protocolFeeBps).toBe(1000);
+    const creative = spoofJson.value.entitlements.filter(
+      (row: { source: { kind: string } }) => row.source.kind !== "protocol"
+    );
+    expect(creative).toHaveLength(2);
+    const amounts = creative
       .map((row: { actorRef: string; amount: { units: string } }) => ({
         actorRef: row.actorRef,
         units: row.amount.units,
       }))
       .sort((a: { units: string }, b: { units: string }) => Number(b.units) - Number(a.units));
-    expect(amounts[0]).toEqual({ actorRef: carlosActorRef, units: "760000" });
-    expect(amounts[1]).toEqual({ actorRef: pabloActorRef, units: "190000" });
-    expect(spoofJson.value.net.units).toBe("950000");
-    expect(spoofJson.value.fees.some((fee: { kind: string; bps: number }) => fee.kind === "protocol" && fee.bps === 500)).toBe(
+    expect(amounts[0]).toEqual({ actorRef: carlosActorRef, units: "720000" });
+    expect(amounts[1]).toEqual({ actorRef: pabloActorRef, units: "180000" });
+    expect(spoofJson.value.net.units).toBe("900000");
+    expect(
+      spoofJson.value.entitlements.find((row: { source: { kind: string } }) => row.source.kind === "protocol")
+        .amount.units
+    ).toBe("100000");
+    expect(spoofJson.value.fees.some((fee: { kind: string; bps: number }) => fee.kind === "protocol" && fee.bps === 1000)).toBe(
       true
     );
     expect(amounts.every((row: { actorRef: string }) => row.actorRef.startsWith("moc:actor:"))).toBe(true);
@@ -293,7 +312,10 @@ describe("Participant Actor binding and participation distribution", { timeout: 
         releaseId: release.id,
       })
     );
-    expect(duplicate.status).toBe(409);
+    expect(duplicate.status).toBe(200);
+    const duplicateJson = await duplicate.json();
+    expect(duplicateJson.value.protocolFeeBps).toBe(1000);
+    expect(duplicateJson.value.revenueId).toBe(spoofJson.value.revenueId);
 
     const economics = createPrismaEconomicsStore(client);
     const execution = createPrismaExecutionStore(client);
@@ -335,7 +357,8 @@ describe("Participant Actor binding and participation distribution", { timeout: 
     expect(after[0]?.actorRef).toBe(carlosActorRef);
     expect(after[1]?.actorRef).toBe(pabloActorRef);
     const reloaded = await createPrismaEconomicsStore(client).getRevenue(spoofJson.value.revenueId);
-    expect(reloaded?.entitlements).toHaveLength(2);
+    expect(reloaded?.entitlements.filter((row) => row.source.kind !== "protocol")).toHaveLength(2);
+    expect(reloaded?.assessment.policy.protocolFeeBps).toBe(1000);
     expect(reloaded?.revenue.workId).toBe(release.workId);
   });
 

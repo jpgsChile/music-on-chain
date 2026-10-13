@@ -28,7 +28,9 @@ export async function POST(request: NextRequest) {
     const status =
       message === "OWNER_CANNOT_ACCEPT_COLLABORATOR_INVITE" || message === "FORBIDDEN"
         ? 403
-        : message === "ALREADY_BOUND"
+        : message === "ALREADY_BOUND" ||
+            message === "CONSENT_VERSION_MISMATCH" ||
+            message === "LEGACY_CONSENT_UNVERIFIED"
           ? 409
           : 400;
     return NextResponse.json({ ok: false, error: message }, { status });
