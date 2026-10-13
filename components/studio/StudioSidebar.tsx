@@ -15,6 +15,7 @@ const NAV = [
   { id: "music", href: "/dashboard/music" },
   { id: "release", href: "/dashboard/release" },
   { id: "collaborators", href: "/dashboard/collaborators" },
+  { id: "sovereignty", href: "/dashboard/sovereignty" },
   { id: "royalties", href: "/dashboard/royalties" },
   { id: "sales", href: "/dashboard/sales" },
   { id: "analytics", href: "/dashboard/analytics" },

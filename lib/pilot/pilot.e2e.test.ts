@@ -83,6 +83,7 @@ describe("PILOT-01 band work participation rights revenue entitlement intent", {
       distributionId: "dist:pilot-01",
       gross: money(1_000_000n, "USDC"),
       policy: MOC_PRODUCT_FEE_POLICY_V1,
+      protocolBeneficiary: "moc:actor:moc-treasury",
       workId: release.workId,
       releaseId: release.id,
       rule: {
