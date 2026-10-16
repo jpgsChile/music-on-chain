@@ -26,6 +26,7 @@ export {
   canTransitionFinality,
   defaultAccountingFor,
 } from "./persistence/stateMachine";
+export { buildReconciliationPreview } from "./reconcile/preview";
 export {
   createMockPaymentRpc,
   createEmptyMockRpcState,
