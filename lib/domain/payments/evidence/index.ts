@@ -17,6 +17,14 @@ export {
   tryDecodeTransfer,
 } from "./decode";
 export { evaluateFinalityEvidence } from "./finality";
+export { createAtomicPurchaseEvidenceRepository } from "./persistence/repository";
+export {
+  accountingAllowedFor,
+  canTransitionAccounting,
+  canTransitionExecution,
+  canTransitionFinality,
+  defaultAccountingFor,
+} from "./persistence/stateMachine";
 export {
   AUTHORIZED_CHAIN_ID,
   EVIDENCE_VERIFIER_VERSION,

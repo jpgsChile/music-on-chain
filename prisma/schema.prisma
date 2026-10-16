@@ -639,3 +639,81 @@ model RightsEvidence {
   @@index([disputeId])
   @@index([contentHash])
 }
+
+/// Isolated Base atomic-purchase evidence. Does not write EconomicRevenue or funding=verified.
+model AtomicPurchaseEvidence {
+  id                    String                           @id @default(cuid())
+  purchaseOrderRef      String
+  chainId               Int
+  contractAddress       String
+  transactionHash       String
+  logIndex              Int
+  blockNumber           String
+  blockHash             String
+  /// OBSERVED | EXECUTION_VALID | INVALID | INDETERMINATE | CONFLICTED | REORG_DETECTED
+  evidenceStatus        String
+  /// NONE | VALID_EXECUTION | FINALITY_PENDING | FINALITY_CONFIRMED | FINALITY_CONFLICT
+  finalityStatus        String
+  verificationVersion   String
+  snapshotHash          String
+  orderId               String
+  canonicalEvidenceHash String
+  payer                 String
+  token                 String
+  grossAmount           String
+  recipientsHash        String
+  policyVersion         Int
+  policyIdHash          String
+  normalizedJson        String?
+  failureReason         String?
+  observedAt            DateTime                         @default(now())
+  /// Local execution validation timestamp. Never means EconomicRevenue.fundingStatus = verified.
+  executionValidatedAt  DateTime?
+  /// NONE | PREVIEW_ONLY | BLOCKED. Never RECOGNIZED in this cut.
+  accountingRecognitionStatus String                     @default("NONE")
+  createdAt             DateTime                         @default(now())
+  updatedAt             DateTime                         @updatedAt
+  attempts              AtomicPurchaseEvidenceAttempt[]
+  orderBinding          AtomicPurchaseOrderBinding?
+
+  @@unique([chainId, transactionHash, logIndex])
+  @@index([purchaseOrderRef])
+  @@index([orderId])
+  @@index([evidenceStatus, finalityStatus])
+}
+
+/// Append-only observation and conflict trail for atomic-purchase evidence.
+model AtomicPurchaseEvidenceAttempt {
+  id                    String                  @id @default(cuid())
+  evidenceId            String?
+  evidence              AtomicPurchaseEvidence? @relation(fields: [evidenceId], references: [id])
+  purchaseOrderRef      String
+  chainId               Int
+  transactionHash       String
+  logIndex              Int
+  blockHash             String
+  payloadHash           String
+  resultStatus          String
+  reasonCode            String
+  verificationVersion   String
+  detailJson            String?
+  createdAt             DateTime                @default(now())
+
+  @@index([chainId, transactionHash, logIndex])
+  @@index([purchaseOrderRef])
+  @@index([evidenceId])
+}
+
+/// Claims an order for one accepted execution evidence. Historical rejects stay unbound.
+model AtomicPurchaseOrderBinding {
+  purchaseOrderRef String                 @id
+  evidenceId       String                 @unique
+  evidence         AtomicPurchaseEvidence @relation(fields: [evidenceId], references: [id])
+  orderId          String                 @unique
+  chainId          Int
+  transactionHash  String
+  logIndex         Int
+  boundAt          DateTime               @default(now())
+
+  @@unique([chainId, transactionHash, logIndex])
+}
