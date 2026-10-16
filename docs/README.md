@@ -153,6 +153,24 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [payments/MOC-PAY-002C-ABI-INTERFACE.md](./payments/MOC-PAY-002C-ABI-INTERFACE.md) | Typed ABI surface for a later backend |
 | [payments/MOC-PAY-002C-STATIC-ANALYSIS.md](./payments/MOC-PAY-002C-STATIC-ANALYSIS.md) | Slither and compiler findings |
 | [payments/MOC-PAY-002C-INTEGRATION-READINESS.md](./payments/MOC-PAY-002C-INTEGRATION-READINESS.md) | What a later integration may assume |
+| [payments/MOC-PAY-002D1-VERIFIER-ARCHITECTURE.md](./payments/MOC-PAY-002D1-VERIFIER-ARCHITECTURE.md) | Offline pure verifier for synthetic purchase evidence |
+| [payments/MOC-PAY-002D1-EVIDENCE-SCHEMA.md](./payments/MOC-PAY-002D1-EVIDENCE-SCHEMA.md) | Typed receipts, logs, and verifier results |
+| [payments/MOC-PAY-002D1-ADVERSARIAL-TESTS.md](./payments/MOC-PAY-002D1-ADVERSARIAL-TESTS.md) | Adversarial cases for the offline verifier |
+| [payments/MOC-PAY-002D1-FINALITY-INTERFACE.md](./payments/MOC-PAY-002D1-FINALITY-INTERFACE.md) | Pure synthetic finality evaluation |
+| [payments/MOC-PAY-002D1-INTEGRATION-BOUNDARIES.md](./payments/MOC-PAY-002D1-INTEGRATION-BOUNDARIES.md) | Read-only domain adapters; no revenue writes |
+| [payments/MOC-PAY-002D2-PERSISTENCE-ARCHITECTURE.md](./payments/MOC-PAY-002D2-PERSISTENCE-ARCHITECTURE.md) | Isolated PostgreSQL evidence model |
+| [payments/MOC-PAY-002D2-IDEMPOTENCY-CONCURRENCY.md](./payments/MOC-PAY-002D2-IDEMPOTENCY-CONCURRENCY.md) | Idempotent retries and conflict rules |
+| [payments/MOC-PAY-002D3-RPC-ADAPTER-CONTRACT.md](./payments/MOC-PAY-002D3-RPC-ADAPTER-CONTRACT.md) | Mockable RPC port; no operational endpoints |
+| [payments/MOC-PAY-002D3-FINALITY-POLICY.md](./payments/MOC-PAY-002D3-FINALITY-POLICY.md) | Two-source Base Sepolia finality policy |
+| [payments/MOC-PAY-002D3-RECONCILIATION-PREVIEW.md](./payments/MOC-PAY-002D3-RECONCILIATION-PREVIEW.md) | Kernel-backed reconciliation preview |
+| [payments/MOC-PAY-002D-INTEGRATION-TEST-EVIDENCE.md](./payments/MOC-PAY-002D-INTEGRATION-TEST-EVIDENCE.md) | Integration test commands and omissions |
+| [payments/MOC-PAY-002D-REMAINING-RISKS.md](./payments/MOC-PAY-002D-REMAINING-RISKS.md) | Residual risks and CTO decisions |
+| [payments/MOC-PAY-002D4-EVIDENCE-STATE-MACHINE.md](./payments/MOC-PAY-002D4-EVIDENCE-STATE-MACHINE.md) | Separated execution, finality, accounting planes |
+| [payments/MOC-PAY-002D4-POSTGRESQL-CONCURRENCY.md](./payments/MOC-PAY-002D4-POSTGRESQL-CONCURRENCY.md) | Real ephemeral PostgreSQL concurrency evidence |
+| [payments/MOC-PAY-002D4-FINALITY-ANCESTRY.md](./payments/MOC-PAY-002D4-FINALITY-ANCESTRY.md) | parentHash ancestry; height alone insufficient |
+| [payments/MOC-PAY-002D4-ACCOUNTING-SEMANTICS.md](./payments/MOC-PAY-002D4-ACCOUNTING-SEMANTICS.md) | ADR for already-settled atomic transfers |
+| [payments/MOC-PAY-002D4-RECONCILIATION-VALIDATION.md](./payments/MOC-PAY-002D4-RECONCILIATION-VALIDATION.md) | Snapshot-policy reconciliation preview rules |
+| [payments/MOC-PAY-002D4-SECURITY-GATE.md](./payments/MOC-PAY-002D4-SECURITY-GATE.md) | Fail-closed controls before operational RPC |
 
 ### Domain features (PoC / evolving)
 
