@@ -17,6 +17,7 @@ export {
   tryDecodeTransfer,
 } from "./decode";
 export { evaluateFinalityEvidence } from "./finality";
+export { evaluateBaseSepoliaFinality } from "./finality/policy";
 export { createAtomicPurchaseEvidenceRepository } from "./persistence/repository";
 export {
   accountingAllowedFor,
@@ -25,6 +26,15 @@ export {
   canTransitionFinality,
   defaultAccountingFor,
 } from "./persistence/stateMachine";
+export {
+  createMockPaymentRpc,
+  createEmptyMockRpcState,
+  seedMockBlock,
+  seedMockCode,
+  seedMockReceipt,
+  seedMockToken,
+} from "./rpc/mock";
+export type { PaymentRpcPort, EvidenceRecoveryStage } from "./rpc/port";
 export {
   AUTHORIZED_CHAIN_ID,
   EVIDENCE_VERIFIER_VERSION,
