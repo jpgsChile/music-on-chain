@@ -9,8 +9,9 @@ import { useTrackOwnership } from "@/lib/ownership/useTrackOwnership";
 import { useContributions } from "@/lib/crowdfunding/useContributions";
 import { useTicketOwnership } from "@/lib/tickets/useTicketOwnership";
 import FanTicketList from "@/components/tickets/FanTicketList";
-import { artists, getArtistBySlug } from "@/data/artists";
+import { getArtistBySlug } from "@/data/artists";
 import GatedAudioPlayer from "@/components/GatedAudioPlayer";
+import TestnetCheckoutNotice from "@/components/payments/TestnetCheckoutNotice";
 import FanWalletCard from "@/components/FanWalletCard";
 import { formatUSDC } from "@/lib/utils";
 
@@ -138,6 +139,10 @@ export default function FanDashboardPage() {
               <h2 className="text-xl font-semibold text-foreground mb-4">
                 {t.fanDashboard.myPlaylist}
               </h2>
+              <div className="mb-4 space-y-3">
+                <TestnetCheckoutNotice />
+                <p className="text-sm text-foreground/70">{t.fanDashboard.browserMarkIsNotAccess}</p>
+              </div>
               {myOwnership.length === 0 ? (
                 <div>
                   <p className="text-foreground/60">{t.fanDashboard.playlistEmptyHint}</p>
@@ -167,7 +172,7 @@ export default function FanDashboardPage() {
                           <GatedAudioPlayer
                             src={track.audioUrl}
                             title={track.title}
-                            isOwned
+                            isOwned={false}
                           />
                         </div>
                       </li>
