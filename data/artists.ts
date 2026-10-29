@@ -88,14 +88,14 @@ export const artists: Artist[] = [
       {
         id: "cleaver-track-1",
         title: "Mirrors",
-        audioUrl: "/assets/cleaver/mirrors.wav",
+        audioUrl: "/assets/cleaver/mirrors-preview.wav",
         price: 1,
         currency: "USDC",
       },
       {
         id: "cleaver-track-2",
         title: "Vengeance",
-        audioUrl: "/assets/cleaver/VENGEANCE.wav",
+        audioUrl: "/assets/cleaver/vengeance-preview.wav",
         price: 2,
         currency: "USDC",
       },
@@ -143,14 +143,14 @@ export const artists: Artist[] = [
       {
         id: "sou-track-1",
         title: "Burn Again",
-        audioUrl: "/assets/sou/Burn Again.wav",
+        audioUrl: "/assets/sou/burn-again-preview.wav",
         price: 1,
         currency: "USDC",
       },
       {
         id: "sou-track-2",
         title: "Do What U Want",
-        audioUrl: "/assets/sou/Do What U Want.wav",
+        audioUrl: "/assets/sou/do-what-u-want-preview.wav",
         price: 1,
         currency: "USDC",
       },
