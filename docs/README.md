@@ -6,7 +6,7 @@
 | **Dependencies** | [`_system/STANDARDS.md`](./_system/STANDARDS.md) |
 | **Status** | Active |
 | **Owner** | Documentation Steward |
-| **Last Updated** | 2026-10-13 |
+| **Last Updated** | 2026-10-29 |
 | **Related Documents** | [Standards](./_system/STANDARDS.md) · [Backend Architecture](./backend-architecture/README.md) · [Data Model](./data-model/README.md) · [Sprints](./sprints/README.md) · [C-BIND/1](./C-BIND.md) · [CDR index](./cdr/README.md) · [Governance index](./governance/README.md) · [Integration plan](./integration/MOC-INT-001-PLAN.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [On-chain execution boundary](./MOC-ONCHAIN-EXECUTION-SETTLEMENT-BOUNDARY.md) · [Base settlement contract](./MOC-BASE-ONCHAIN-SETTLEMENT-CONTRACT.md) · [Base Sepolia deployment](./MOC-BASE-SEPOLIA-CONTROLLED-DEPLOYMENT.md) · [Dev/test environments](./MOC-DEVELOPMENT-TEST-ENVIRONMENT-ARCHITECTURE.md) · [Final Trust-Native validation](./MOC-FINAL-END-TO-END-WEB3-TRUST-NATIVE-ARCHITECTURE-VALIDATION.md) · [Stellar trust-native certification](./MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Persistent economic ledger](./MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [First real band pilot](./MOC-FIRST-REAL-BAND-PILOT.md) · [Root README](../README.md) · [Packages](../packages/README.md) |
 
 ---
@@ -85,6 +85,21 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) | Privy access token, server verifyAuth, AuthSubject, moc_actor_session |
 | [MOC-FIRST-REAL-BAND-PILOT.md](./MOC-FIRST-REAL-BAND-PILOT.md) | Controlled Studio pilot with a real band (Cleaver / Mirrors) |
 | [UPLOAD_WIZARD.md](./UPLOAD_WIZARD.md) | Upload / release wizard notes |
+
+### Pilot — Artist Studio on Base Sepolia (local only)
+
+| Document | Purpose |
+|----------|---------|
+| [pilot/README.md](./pilot/README.md) | MOC-PILOT-001 index. Local EVM verified. Base Sepolia not verified |
+| [pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md](./pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md) | Capability inventory |
+| [pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md](./pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md) | Journey and P0/P1/P2 gaps |
+| [pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md](./pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md) | Fail-closed chain manifest |
+| [pilot/MOC-PILOT-001-PURCHASE-FLOW.md](./pilot/MOC-PILOT-001-PURCHASE-FLOW.md) | Server order, local execution, separate planes |
+| [pilot/MOC-PILOT-001-CONTENT-ACCESS-SECURITY.md](./pilot/MOC-PILOT-001-CONTENT-ACCESS-SECURITY.md) | Masters outside public/, short capabilities |
+| [pilot/MOC-PILOT-001-FIVE-BAND-READINESS.md](./pilot/MOC-PILOT-001-FIVE-BAND-READINESS.md) | Shared checklist, synthetic bands |
+| [pilot/MOC-PILOT-001-TEST-EVIDENCE.md](./pilot/MOC-PILOT-001-TEST-EVIDENCE.md) | Commands and omissions |
+| [pilot/MOC-PILOT-001-RELEASE-RUNBOOK.md](./pilot/MOC-PILOT-001-RELEASE-RUNBOOK.md) | GO/NO-GO. No deploy executed |
+| [pilot/MOC-PILOT-001-CTO-DECISIONS.md](./pilot/MOC-PILOT-001-CTO-DECISIONS.md) | Decisions required before MOC-PILOT-002 |
 
 ### Payments (forensic audit, read-only)
 

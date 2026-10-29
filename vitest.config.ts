@@ -5,6 +5,9 @@ export default defineConfig({
   test: {
     environment: "node",
     testTimeout: 60_000,
+    // Several PGlite databases at the default worker count miss the 20s suite
+    // budget. The cap is the mitigation. Suite timeouts are unchanged.
+    maxWorkers: 2,
     include: ["packages/**/*.test.ts", "lib/**/*.test.ts", "scripts/hackathon-rc/**/*.test.ts"],
     env: {
       MOC_SETTLEMENT_ADAPTER: "mock",
