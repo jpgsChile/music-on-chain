@@ -463,7 +463,9 @@ describe("simulated purchase vertical on ephemeral PostgreSQL", () => {
     expect(source).not.toContain("eth_sendTransaction");
     expect(source).not.toContain("executeSettlementIntent");
     expect(source).not.toContain("putAssessed");
-    expect(fs.readFileSync(path.resolve(__dirname, "../../../../components/PurchaseModal.tsx"), "utf8")).toContain("payWithNative");
+    const modal = fs.readFileSync(path.resolve(__dirname, "../../../../components/PurchaseModal.tsx"), "utf8");
+    expect(modal).not.toContain("payWithNative");
+    expect(modal).toContain("checkoutUnavailable");
   });
 });
 

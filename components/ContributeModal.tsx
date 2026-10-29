@@ -2,12 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useWallets } from "@privy-io/react-auth";
-import { useNativePayment } from "@/lib/blockchain/useUsdcPayment";
-import { formatUSDC } from "@/lib/utils";
+import TestnetCheckoutNotice from "@/components/payments/TestnetCheckoutNotice";
 import type { Artist } from "@/data/artists";
 import type { CrowdfundingCampaign } from "@/data/artists";
-import type { CrowdfundingContribution } from "@/types/ownership";
-import { addContribution } from "@/lib/crowdfunding";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 
@@ -30,20 +27,19 @@ export default function ContributeModal({
   onClose,
   onSuccess,
 }: ContributeModalProps) {
+  void artist;
+  void artistWallet;
+  void onSuccess;
   const locale = useLocale();
   const t = getTranslations(locale);
   const { wallets } = useWallets();
   const walletAddress = wallets[0]?.address ?? "";
-  const { payWithNative } = useNativePayment();
   const [amount, setAmount] = useState(10);
   const [customAmount, setCustomAmount] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const isBusy = isProcessing || isSuccess;
-
-  const effectiveAmount = customAmount.trim() ? Number(customAmount) : amount;
-  const validAmount = effectiveAmount > 0 && Number.isFinite(effectiveAmount);
 
   useEffect(() => {
     if (!isOpen) {
@@ -63,36 +59,8 @@ export default function ContributeModal({
     return () => window.removeEventListener("keydown", handleEscape);
   }, [isOpen, isBusy, onClose]);
 
-  const handleConfirm = async () => {
-    if (isBusy || !validAmount || !walletAddress) return;
-    setIsProcessing(true);
-    setErrorMessage(null);
-    try {
-      const txHash = await payWithNative({
-        to: artistWallet,
-        amount: effectiveAmount,
-      });
-      const record: CrowdfundingContribution = {
-        wallet: walletAddress,
-        artist: artist.slug,
-        campaignId: campaign.id,
-        amount: effectiveAmount,
-        txHash,
-        chain: "base-sepolia",
-        contributedAt: new Date().toISOString(),
-      };
-      addContribution(record);
-      setIsSuccess(true);
-      setTimeout(() => {
-        onSuccess?.();
-        onClose();
-      }, 1500);
-    } catch (error) {
-      console.error(error);
-      setErrorMessage(t.contributeModal.error);
-    } finally {
-      setIsProcessing(false);
-    }
+  const handleConfirm = () => {
+    setErrorMessage(t.purchase.checkoutUnavailable);
   };
 
   if (!isOpen) return null;
@@ -150,6 +118,7 @@ export default function ContributeModal({
               </div>
             </>
           )}
+          <TestnetCheckoutNotice />
           {errorMessage && (
             <div className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-3">
               {errorMessage}
@@ -173,12 +142,10 @@ export default function ContributeModal({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={isBusy || !validAmount || !walletAddress}
+            disabled
             className="px-4 py-2 bg-accent text-background font-medium rounded-lg hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isProcessing
-              ? t.contributeModal.processing
-              : `${t.contributeModal.contribute} ${formatUSDC(effectiveAmount)} ${t.general.usdc}`}
+            {t.purchase.checkoutUnavailable}
           </button>
         </div>
       </div>

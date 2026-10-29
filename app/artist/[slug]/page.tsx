@@ -25,10 +25,7 @@ export default async function ArtistPage({ params }: PageProps) {
   const artist = getArtistBySlug(slug);
   if (!artist) notFound();
 
-  const artistWalletOverride =
-    artist.slug === "cleaver"
-      ? (process.env.NEXT_PUBLIC_CLEAVER_WALLET ?? "").trim()
-      : undefined;
+  const artistWallet = artist.wallet;
 
   return (
     <div className="min-h-screen">
@@ -45,11 +42,11 @@ export default async function ArtistPage({ params }: PageProps) {
         </p>
         <div className="mt-8 space-y-10">
           <ArtistProfilePublicSection
-            artistWallet={artistWalletOverride || artist.wallet}
+            artistWallet={artistWallet}
           />
           <TrackList
             artist={artist}
-            artistWalletOverride={artistWalletOverride || undefined}
+            artistWalletOverride={artistWallet || undefined}
           />
           {artist.crowdfunding && (
             <section>
@@ -57,13 +54,13 @@ export default async function ArtistPage({ params }: PageProps) {
               <CrowdfundingCard
                 artist={artist}
                 campaign={artist.crowdfunding}
-                artistWalletOverride={artistWalletOverride || undefined}
+                artistWalletOverride={artistWallet || undefined}
               />
             </section>
           )}
           <ArtistEventsSection
             artist={artist}
-            artistWalletOverride={artistWalletOverride || undefined}
+            artistWalletOverride={artistWallet || undefined}
           />
           {artist.nfts && artist.nfts.length > 0 && (
             <section>

@@ -9,6 +9,7 @@ import { useLocale } from "@/lib/locale/LocaleContext";
 import { useAuth } from "@/lib/auth/useAuth";
 import { useStudioIdentity } from "@/lib/identity/StudioIdentity";
 import StellarProofCard from "@/components/fan-economy/StellarProofCard";
+import TestnetCheckoutNotice from "@/components/payments/TestnetCheckoutNotice";
 import StatCard from "@/components/StatCard";
 import {
   StudioEmptyState,
@@ -144,6 +145,9 @@ export default function StudioSalesPage() {
   return (
     <div>
       <StudioPageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+      <div className="mb-8">
+        <TestnetCheckoutNotice />
+      </div>
 
       <section className="mb-10">
         <h2 className="mb-3 text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.fanSupportTitle}</h2>

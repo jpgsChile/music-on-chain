@@ -5,9 +5,7 @@ import Link from "next/link";
 import type { TicketEvent } from "@/types/ticketNft";
 import type { Artist } from "@/data/artists";
 import { useWallets } from "@privy-io/react-auth";
-import { useNativePayment } from "@/lib/blockchain/useUsdcPayment";
-import { addTicketOwnership } from "@/lib/tickets/ownership";
-import { formatUSDC } from "@/lib/utils";
+import TestnetCheckoutNotice from "@/components/payments/TestnetCheckoutNotice";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -23,46 +21,20 @@ interface TicketPurchaseModalProps {
 
 export default function TicketPurchaseModal(props: TicketPurchaseModalProps) {
   const { event, artist, artistWallet, isOpen, onClose, onSuccess } = props;
+  void artist;
+  void artistWallet;
+  void onSuccess;
   const locale = useLocale();
   const t = getTranslations(locale);
   const { ready, login } = useAuth();
   const { wallets } = useWallets();
   const walletAddress = wallets[0]?.address ?? "";
-  const { payWithNative } = useNativePayment();
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [isProcessing] = useState(false);
+  const [isSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleBuy = async () => {
-    if (!walletAddress || isProcessing || isSuccess) return;
-    setIsProcessing(true);
-    setErrorMessage(null);
-    try {
-      const txHash = await payWithNative({ to: artistWallet, amount: event.price });
-      addTicketOwnership({
-        eventId: event.id,
-        tokenId: event.tokenId || event.id,
-        ownerWallet: walletAddress,
-        artistSlug: artist.slug,
-        txHash,
-        chain: "base-sepolia",
-        acquiredAt: new Date().toISOString(),
-        eventTitle: event.title,
-        eventDate: event.date,
-        locationType: event.locationType,
-        location: event.location,
-        accessRules: event.accessRules,
-      });
-      setIsSuccess(true);
-      setTimeout(() => {
-        onSuccess?.();
-        onClose();
-      }, 1500);
-    } catch {
-      setErrorMessage(t.tickets.purchaseError);
-    } finally {
-      setIsProcessing(false);
-    }
+  const handleBuy = () => {
+    setErrorMessage(t.purchase.checkoutUnavailable);
   };
 
   if (!isOpen) return null;
@@ -81,6 +53,7 @@ export default function TicketPurchaseModal(props: TicketPurchaseModalProps) {
         <p className="text-lg font-semibold text-foreground mt-4">
           {event.price} {t.general.usdc}
         </p>
+        <TestnetCheckoutNotice />
         {!walletAddress && (
           <p className="text-sm text-foreground/70 mt-3">{t.tickets.pleaseConnect}</p>
         )}
@@ -117,12 +90,10 @@ export default function TicketPurchaseModal(props: TicketPurchaseModalProps) {
             <button
               type="button"
               onClick={handleBuy}
-              disabled={isProcessing || isSuccess}
+              disabled
               className="px-4 py-2 bg-accent text-background font-medium rounded-lg hover:bg-accent-hover disabled:opacity-50"
             >
-              {isProcessing
-                ? t.purchase.processing
-                : `${t.tickets.confirmPurchase} · ${formatUSDC(event.price)} ${t.general.usdc}`}
+              {t.purchase.checkoutUnavailable}
             </button>
           )}
         </div>
