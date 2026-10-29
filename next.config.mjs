@@ -15,7 +15,7 @@ const nextConfig = {
     '@moc/shared',
   ],
 
-  serverExternalPackages: ["pg", "@prisma/adapter-pg", "@stellar/stellar-sdk"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "@stellar/stellar-sdk", "ganache", "solc"],
 
   experimental: {
     optimizePackageImports: ['wagmi', 'viem', '@tanstack/react-query'],
