@@ -32,6 +32,7 @@ export const translations = {
     auth: {
       signIn: "Iniciar sesión",
       logout: "Cerrar sesión",
+      loggingOut: "Cerrando sesión…",
       loading: "Un momento…",
       connectAsArtist: "Entrar a Artist Studio",
       connectTitle: "Conectar",
@@ -42,6 +43,11 @@ export const translations = {
       connectWithWalletDesc: "Coinbase, MetaMask u otra compatible",
       connectWithPrivy: "Email o redes",
       connectWithPrivyDesc: "Google, Passkey o correo electrónico",
+      originBlocked: "Esta dirección del navegador no puede iniciar sesión. Vuelve al selector o reintenta cuando esté autorizada.",
+      originUnknown: "No se pudo comprobar si esta dirección puede iniciar sesión.",
+      readyTimeout: "La sesión está tardando demasiado.",
+      retry: "Reintentar",
+      cancel: "Cancelar",
     },
 
     vc: {
@@ -513,6 +519,15 @@ export const translations = {
       loading: "Cargando tu experiencia…",
       sessionError: "No se pudo preparar tu sesión. Intenta de nuevo.",
     },
+    privySetup: {
+      title: "Sesión no disponible",
+      body: "Falta el identificador de la aplicación de acceso. Esta pantalla no inicia una sesión.",
+      stepCreate: "Crea una aplicación de desarrollo, distinta de producción, en el panel de acceso.",
+      stepEnv: "Guarda NEXT_PUBLIC_PRIVY_APP_ID en un archivo local que no se versiona.",
+      stepRestart: "Reinicia la aplicación después de guardarlo.",
+      notAuthenticated: "No hay una sesión de artista ni de fan activa.",
+      loading: "Cargando…",
+    },
     fanWallet: {
       title: "Tu cuenta Music On Chain",
       subtitle: "Cuenta para propiedad y liquidaciones",
@@ -681,6 +696,7 @@ export const translations = {
       brand: "Artist Studio",
       loading: "Cargando tu estudio…",
       sessionError: "No se pudo preparar tu sesión. Intenta de nuevo.",
+      sessionTimeout: "La sesión está tardando demasiado.",
       gateDesc: "Inicia sesión para publicar, vender y gestionar tus ingresos.",
       progressSetup: "Progreso de configuración",
       nav: {
@@ -909,7 +925,10 @@ export const translations = {
         subtitle: "Cinco pasos simples: datos, pistas, equipo, precio y publicar.",
         loading: "Preparando asistente…",
         emptyTitle: "Listo para publicar",
-        emptyDesc: "Sigue el asistente. Al terminar, tu lanzamiento estará disponible para tus fans.",
+        emptyDesc: "Prepara la obra en el asistente. La compra permanece cerrada.",
+        walletMissing: "Falta la cuenta del artista. Puedes preparar la obra; la venta permanece cerrada.",
+        checkoutClosed: "La compra no está abierta.",
+        consentRequired: "Publicar de verdad requiere el consentimiento registrado de los titulares.",
         progressLabel: "Progreso del lanzamiento",
         successTitle: "Obra publicada",
         successDesc: "Tu lanzamiento ya forma parte del catálogo.",
@@ -1731,6 +1750,7 @@ export const translations = {
     auth: {
       signIn: "Sign in",
       logout: "Sign out",
+      loggingOut: "Signing out…",
       loading: "Just a moment…",
       connectAsArtist: "Enter Artist Studio",
       connectTitle: "Connect",
@@ -1741,6 +1761,11 @@ export const translations = {
       connectWithWalletDesc: "Coinbase, MetaMask, or compatible",
       connectWithPrivy: "Email or social",
       connectWithPrivyDesc: "Google, Passkey, or email",
+      originBlocked: "This browser address cannot start a session. Return to the selector, or retry once it is authorized.",
+      originUnknown: "Could not check whether this browser address can start a session.",
+      readyTimeout: "The session is taking too long.",
+      retry: "Retry",
+      cancel: "Cancel",
     },
 
     vc: {
@@ -2211,6 +2236,15 @@ export const translations = {
       loading: "Loading your experience…",
       sessionError: "Could not prepare your session. Try again.",
     },
+    privySetup: {
+      title: "Session unavailable",
+      body: "The access application id is missing. This screen does not start a session.",
+      stepCreate: "Create a development application, separate from production, in the access dashboard.",
+      stepEnv: "Store NEXT_PUBLIC_PRIVY_APP_ID in a local file that is not committed.",
+      stepRestart: "Restart the application after saving it.",
+      notAuthenticated: "There is no active artist or fan session.",
+      loading: "Loading…",
+    },
     // Fan Wallet (fan-friendly UX)
     fanWallet: {
       title: "Your Music On Chain account",
@@ -2382,6 +2416,7 @@ export const translations = {
       brand: "Artist Studio",
       loading: "Loading your studio…",
       sessionError: "Could not prepare your session. Try again.",
+      sessionTimeout: "The session is taking too long.",
       gateDesc: "Sign in to publish, sell, and manage your revenue.",
       progressSetup: "Setup progress",
       nav: {
@@ -2610,7 +2645,10 @@ export const translations = {
         subtitle: "Five simple steps: details, tracks, team, price, and publish.",
         loading: "Preparing wizard…",
         emptyTitle: "Ready to publish",
-        emptyDesc: "Follow the wizard. When done, your release will be available to fans.",
+        emptyDesc: "Prepare the work in the wizard. Purchase stays closed.",
+        walletMissing: "The artist account is missing. You can prepare the work; selling stays closed.",
+        checkoutClosed: "Purchase is not open.",
+        consentRequired: "A real publication requires the holders' recorded consent.",
         progressLabel: "Release progress",
         successTitle: "Work published",
         successDesc: "Your release is now part of the catalog.",

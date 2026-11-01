@@ -717,3 +717,38 @@ model AtomicPurchaseOrderBinding {
 
   @@unique([chainId, transactionHash, logIndex])
 }
+
+/// Server checkout order for a future Base Sepolia purchase.
+/// Browser prices are not accepted. fundingVerified and accounting stay false by SQL check.
+model PilotCheckoutOrder {
+  id                    String   @id
+  idempotencyKey        String
+  buyerActorRef         String
+  releaseId             String
+  chainId               Int
+  tokenAddress          String
+  priceMinor            String
+  treasuryActorRef      String
+  snapshotHash          String
+  snapshotJson          String
+  participantsJson      String
+  orderIdHash           String   @unique
+  recipientsHash        String
+  policyVersion         Int
+  policyIdHash          String
+  expiresAt             DateTime
+  checkoutStatus        String
+  authorizationStatus   String
+  executionStatus       String
+  finalityStatus        String
+  reconciliationStatus  String
+  accessStatus          String
+  version               Int      @default(0)
+  fundingVerified       Boolean  @default(false)
+  accountingRecognized  Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([buyerActorRef, idempotencyKey])
+  @@index([releaseId, checkoutStatus])
+}

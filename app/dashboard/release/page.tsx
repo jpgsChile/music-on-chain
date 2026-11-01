@@ -22,6 +22,11 @@ export default function StudioReleasePage() {
   return (
     <div>
       <StudioPageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+      <div className="mb-6 space-y-2 rounded-xl border border-border bg-background p-4 text-sm text-foreground/70">
+        {!walletAddress ? <p>{t.walletMissing}</p> : null}
+        <p>{t.consentRequired}</p>
+        <p>{t.checkoutClosed}</p>
+      </div>
 
       {published ? (
         <StudioSuccess
