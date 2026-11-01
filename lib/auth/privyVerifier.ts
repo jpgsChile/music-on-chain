@@ -13,7 +13,13 @@ export type VerifiedPrivyClaim = {
 };
 
 export type PrivyVerificationFailure = {
-  code: "INVALID_TOKEN" | "EXPIRED_TOKEN" | "TAMPERED_TOKEN" | "INVALID_ISSUER" | "INVALID_AUDIENCE";
+  code:
+    | "INVALID_TOKEN"
+    | "EXPIRED_TOKEN"
+    | "TAMPERED_TOKEN"
+    | "INVALID_ISSUER"
+    | "INVALID_AUDIENCE"
+    | "JWKS_UNAVAILABLE";
 };
 
 export class PrivyVerificationError extends Error {
@@ -59,6 +65,19 @@ export function classifyPrivyError(error: unknown): PrivyVerificationError {
   if (message.includes("expir")) return new PrivyVerificationError("EXPIRED_TOKEN");
   if (message.includes("signature") || message.includes("tamper") || message.includes("malform")) {
     return new PrivyVerificationError("TAMPERED_TOKEN");
+  }
+  // Prefer explicit transport signals. Privy often wraps JWKS timeouts as a
+  // generic verify failure; that case is retried in privyNodeVerifier instead.
+  if (
+    message.includes("jwks") ||
+    message.includes("timeout") ||
+    message.includes("timed out") ||
+    message.includes("network") ||
+    message.includes("fetch failed") ||
+    message.includes("econnreset") ||
+    message.includes("enotfound")
+  ) {
+    return new PrivyVerificationError("JWKS_UNAVAILABLE");
   }
   return new PrivyVerificationError("INVALID_TOKEN");
 }

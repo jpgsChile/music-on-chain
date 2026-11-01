@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createPrivyNodeVerifier } from "@/lib/auth/privyNodeVerifier";
 import { PrivyVerificationError } from "@/lib/auth/privyVerifier";
 import { authSubjectFromVerifiedClaim } from "@/lib/auth/privyVerifier";
@@ -72,6 +72,69 @@ describe("PrivyNodeVerifier (official SDK wiring)", () => {
       },
     });
     await expect(verifier.verifyAccessToken("nope")).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+  });
+
+  it("retries once when Privy wraps a JWKS timeout as a generic verify failure", async () => {
+    let calls = 0;
+    const verifier = createPrivyNodeVerifier({
+      appId: "app-test",
+      appSecret: "secret",
+      client: {
+        utils: () => ({
+          auth: () => ({
+            verifyAccessToken: async () => {
+              calls += 1;
+              if (calls === 1) {
+                throw new Error("Failed to verify authentication token");
+              }
+              return sdkClaim();
+            },
+          }),
+        }),
+      },
+    });
+    await expect(verifier.verifyAccessToken("real-access-token")).resolves.toMatchObject({
+      userId: "did:privy:verified-user",
+    });
+    expect(calls).toBe(2);
+  });
+
+  it("surfaces JWKS_UNAVAILABLE for explicit transport failures after retry", async () => {
+    const verifier = createPrivyNodeVerifier({
+      appId: "app-test",
+      appSecret: "secret",
+      client: {
+        utils: () => ({
+          auth: () => ({
+            verifyAccessToken: async () => {
+              throw new Error("JWKSTimeout: request timed out");
+            },
+          }),
+        }),
+      },
+    });
+    await expect(verifier.verifyAccessToken("real-access-token")).rejects.toMatchObject({
+      code: "JWKS_UNAVAILABLE",
+    });
+  });
+
+  it("keeps INVALID_TOKEN when the generic verify failure persists", async () => {
+    const verifier = createPrivyNodeVerifier({
+      appId: "app-test",
+      appSecret: "secret",
+      client: {
+        utils: () => ({
+          auth: () => ({
+            verifyAccessToken: async () => {
+              throw new Error("Failed to verify authentication token");
+            },
+          }),
+        }),
+      },
+    });
+    await expect(verifier.verifyAccessToken("real-access-token")).rejects.toMatchObject({
+      code: "INVALID_TOKEN",
+    });
   });
 
   it("TEST 3: signature failure is TAMPERED_TOKEN", async () => {

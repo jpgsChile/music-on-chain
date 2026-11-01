@@ -73,7 +73,24 @@ export function createPrivyNodeVerifier(options?: {
         const raw = await client.utils().auth().verifyAccessToken(accessToken);
         return mapClaim(raw, appId);
       } catch (error) {
-        throw classifyPrivyError(error);
+        if (error instanceof PrivyVerificationError) {
+          throw error;
+        }
+        const first = classifyPrivyError(error);
+        // One retry for the first-login JWKS miss: jose's remote set times out
+        // at 5s and Privy surfaces that as a generic verify failure.
+        if (first.code !== "INVALID_TOKEN" && first.code !== "JWKS_UNAVAILABLE") {
+          throw first;
+        }
+        try {
+          const raw = await client.utils().auth().verifyAccessToken(accessToken);
+          return mapClaim(raw, appId);
+        } catch (retryError) {
+          if (retryError instanceof PrivyVerificationError) {
+            throw retryError;
+          }
+          throw classifyPrivyError(retryError);
+        }
       }
     },
   };

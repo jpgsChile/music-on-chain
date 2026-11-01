@@ -13,7 +13,7 @@
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --ignore-pattern .next --ignore-pattern coverage",
     "build:harness": "node scripts/soroban/build-harness.mjs",
     "test": "npm run build:harness && MOC_SETTLEMENT_ADAPTER=mock vitest run --exclude lib/domain/economics/execution/base/contract.test.ts --exclude lib/domain/economics/execution/base/integration.test.ts --exclude lib/domain/economics/execution/base/localEvm.matrix.test.ts --exclude lib/domain/economics/execution/base/sepolia.live.test.ts --exclude lib/domain/economics/execution/base/sepolia.fork.test.ts",
     "test:watch": "MOC_SETTLEMENT_ADAPTER=mock vitest",
