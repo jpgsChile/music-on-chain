@@ -106,6 +106,7 @@ describe("Verified Actor session", { timeout: 20_000 }, () => {
     const db = await openIsolatedPrisma();
     client = db.client;
     file = db.file;
+    await client.actor.create({ data: { actorRef: "moc:actor:unbound-real" } });
     const issued = await issueActorSession(
       {
         actorRef: "moc:actor:unbound-real",
@@ -117,6 +118,7 @@ describe("Verified Actor session", { timeout: 20_000 }, () => {
     const resolved = await resolveVerifiedActorSession(requestWithBearer(issued.token), client);
     expect("error" in resolved && resolved.error).toBe("UNBOUND_SUBJECT");
   });
+
 
   it("SESSION-05 revoked binding is rejected", async () => {
     const db = await openIsolatedPrisma();

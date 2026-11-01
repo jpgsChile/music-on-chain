@@ -11,7 +11,7 @@ import {
   isActorSession,
   readSessionToken,
   requireActorSession,
-  revokeActorSessionToken,
+  revokeAllActorSessionsFromToken,
 } from "@/lib/auth/actorSession";
 import {
   PrivyVerificationError,
@@ -45,7 +45,8 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const code = error instanceof PrivyVerificationError ? error.code : "INVALID_TOKEN";
     logDomainEvent("privy.verify.failed", { code });
-    return NextResponse.json({ ok: false, error: code }, { status: 401 });
+    const status = code === "JWKS_UNAVAILABLE" ? 503 : 401;
+    return NextResponse.json({ ok: false, error: code }, { status });
   }
 
   const body = await request.json().catch(() => ({}));
@@ -71,11 +72,17 @@ export async function POST(request: NextRequest) {
   await attachWalletToActor(result.value.actorRef, walletAddress);
   await claimOrphanProfile(result.value.actorRef, walletAddress);
 
-  const issued = await issueActorSession({
-    actorRef: result.value.actorRef,
-    issuer: authSubject.issuer,
-    subject: authSubject.subject,
-  });
+  let issued: Awaited<ReturnType<typeof issueActorSession>>;
+  try {
+    issued = await issueActorSession({
+      actorRef: result.value.actorRef,
+      issuer: authSubject.issuer,
+      subject: authSubject.subject,
+    });
+  } catch {
+    logDomainEvent("actor.session.issue_failed", { actorRef: result.value.actorRef });
+    return NextResponse.json({ ok: false, error: "SESSION_ISSUE_FAILED" }, { status: 503 });
+  }
   const cookie = actorSessionCookie(issued.token);
   const response = NextResponse.json(
     {
@@ -89,7 +96,10 @@ export async function POST(request: NextRequest) {
     { status: 200 }
   );
   response.cookies.set(cookie);
-  logDomainEvent("actor.session.issued", { actorRef: issued.session.actorRef });
+  logDomainEvent("actor.session.issued", {
+    actorRef: issued.session.actorRef,
+    revokedPrior: issued.revokedPriorCount > 0,
+  });
   return response;
 }
 
@@ -109,8 +119,30 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   const token = readSessionToken(request);
-  if (token) await revokeActorSessionToken(token);
-  const response = NextResponse.json({ ok: true });
+  let revokeResult;
+  try {
+    revokeResult = await revokeAllActorSessionsFromToken(token);
+  } catch {
+    logDomainEvent("actor.session.revoke_failed", {});
+    const response = NextResponse.json(
+      { ok: false, error: "SESSION_REVOKE_FAILED", mocSessionsRevoked: false },
+      { status: 503 },
+    );
+    response.cookies.set(clearActorSessionCookie());
+    return response;
+  }
+  const response = NextResponse.json({
+    ok: true,
+    mocSessionsRevoked: revokeResult.mocSessionsRevoked,
+    actorResolved: revokeResult.actorResolved,
+    // Count only — never token material.
+    sessionsRevokedCount: revokeResult.sessionsRevokedCount,
+  });
   response.cookies.set(clearActorSessionCookie());
+  if (revokeResult.mocSessionsRevoked) {
+    logDomainEvent("actor.session.revoked_all", {
+      sessionsRevokedCount: revokeResult.sessionsRevokedCount,
+    });
+  }
   return response;
 }

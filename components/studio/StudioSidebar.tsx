@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useBoundedWait } from "@/lib/auth/useBoundedWait";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -83,19 +84,46 @@ export function StudioAuthGate({
 }) {
   const locale = useLocale();
   const t = getTranslations(locale);
-  const { authenticated, ready, user } = useAuth();
-  const session = useCBindSession(authenticated);
+  const { authenticated, ready, user, logout, loggingOut } = useAuth();
+  const session = useCBindSession(authenticated && !loggingOut);
   const isFan = variant === "fan";
+  const waiting = !ready || loggingOut || (authenticated && session.loading);
+  const timedOut = useBoundedWait(waiting && !loggingOut);
 
-  if (!ready || (authenticated && session.loading)) {
+  const showDisconnected = !authenticated || loggingOut;
+
+  if (timedOut && authenticated && !loggingOut) {
     return (
-      <div className="min-h-[50vh] flex items-center justify-center text-foreground/60 text-sm">
-        {isFan ? t.fanDashboard.loading : t.studio.loading}
+      <div className="min-h-[50vh] flex items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-background p-8 text-center space-y-4" role="alert">
+          <p className="text-sm text-foreground/80">
+            {isFan ? t.fanDashboard.sessionError : t.studio.sessionTimeout}
+          </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="px-4 py-2.5 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover"
+          >
+            {t.auth.retry}
+          </button>
+        </div>
       </div>
     );
   }
 
-  if (!authenticated) {
+  if (waiting && !showDisconnected) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center text-foreground/60 text-sm">
+        {loggingOut
+          ? t.auth.loggingOut
+          : isFan
+            ? t.fanDashboard.loading
+            : t.studio.loading}
+      </div>
+    );
+  }
+
+  if (showDisconnected) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center px-4">
         <div className="w-full max-w-md rounded-2xl border border-border bg-background p-8 text-center">
@@ -106,14 +134,20 @@ export function StudioAuthGate({
             {isFan ? t.fanDashboard.supportGateTitle : t.auth.connectAsArtist}
           </h1>
           <p className="text-sm text-foreground/60 mb-6">
-            {isFan ? t.fanDashboard.supportGateDesc : t.studio.gateDesc}
+            {loggingOut
+              ? t.auth.loggingOut
+              : isFan
+                ? t.fanDashboard.supportGateDesc
+                : t.studio.gateDesc}
           </p>
-          <div className="flex justify-center">
-            <ConnectArtist
-              variant="modal"
-              className="px-6 py-3 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover"
-            />
-          </div>
+          {!loggingOut ? (
+            <div className="flex justify-center">
+              <ConnectArtist
+                variant="modal"
+                className="px-6 py-3 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     );
@@ -121,8 +155,19 @@ export function StudioAuthGate({
 
   if (session.error || !session.binding) {
     return (
-      <div className="min-h-[50vh] flex items-center justify-center text-foreground/60 text-sm px-4 text-center">
-        {isFan ? t.fanDashboard.sessionError : t.studio.sessionError}
+      <div className="min-h-[50vh] flex items-center justify-center px-4">
+        <div className="w-full max-w-md text-center space-y-4">
+          <p className="text-foreground/60 text-sm">
+            {isFan ? t.fanDashboard.sessionError : t.studio.sessionError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="px-4 py-2.5 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover"
+          >
+            {t.auth.retry}
+          </button>
+        </div>
       </div>
     );
   }

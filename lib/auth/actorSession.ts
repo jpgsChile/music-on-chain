@@ -1,10 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getPrisma } from "@/lib/db";
 
 export const ACTOR_SESSION_COOKIE = "moc_actor_session";
 export const ACTOR_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Pilot policy: at most one non-revoked MOC session row per Actor. */
+export const MOC_SESSION_POLICY = "SINGLE_ACTIVE_MOC_SESSION_PER_ACTOR" as const;
 
 export type VerifiedActorSession = {
   actorRef: string;
@@ -13,10 +16,52 @@ export type VerifiedActorSession = {
   expiresAt: string;
 };
 
+export type SessionRevokeResult = {
+  actorResolved: boolean;
+  /** True when the Actor was identified and zero active sessions remain. */
+  mocSessionsRevoked: boolean;
+  sessionsRevokedCount: number;
+};
+
+type Tx = Prisma.TransactionClient;
+
 export function hashSessionToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+async function lockActorRow(tx: Tx, actorRef: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ actorRef: string }>>`
+    SELECT "actorRef" FROM "Actor" WHERE "actorRef" = ${actorRef} FOR UPDATE
+  `;
+  return rows.length > 0;
+}
+
+async function revokeActiveSessionsForActor(tx: Tx, actorRef: string): Promise<number> {
+  const result = await tx.actorSession.updateMany({
+    where: { actorRef, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return result.count;
+}
+
+export async function countActiveActorSessions(
+  actorRef: string,
+  client: PrismaClient = getPrisma(),
+): Promise<number> {
+  return client.actorSession.count({
+    where: {
+      actorRef,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+  });
+}
+
+/**
+ * Issue a MOC session under SINGLE_ACTIVE_MOC_SESSION_PER_ACTOR.
+ * Locks the Actor row, revokes prior active sessions, then inserts the new row
+ * in one transaction so concurrent POSTs cannot leave two actives.
+ */
 export async function issueActorSession(
   input: {
     actorRef: string;
@@ -24,21 +69,33 @@ export async function issueActorSession(
     subject: string;
     ttlMs?: number;
   },
-  client: PrismaClient = getPrisma()
-): Promise<{ token: string; session: VerifiedActorSession }> {
+  client: PrismaClient = getPrisma(),
+): Promise<{ token: string; session: VerifiedActorSession; revokedPriorCount: number }> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + (input.ttlMs ?? ACTOR_SESSION_TTL_MS));
-  await client.actorSession.create({
-    data: {
-      tokenHash: hashSessionToken(token),
-      actorRef: input.actorRef,
-      issuer: input.issuer,
-      subject: input.subject,
-      expiresAt,
-    },
+  const tokenHash = hashSessionToken(token);
+
+  const revokedPriorCount = await client.$transaction(async (tx) => {
+    const locked = await lockActorRow(tx, input.actorRef);
+    if (!locked) {
+      throw new Error("SESSION_ACTOR_MISSING");
+    }
+    const revoked = await revokeActiveSessionsForActor(tx, input.actorRef);
+    await tx.actorSession.create({
+      data: {
+        tokenHash,
+        actorRef: input.actorRef,
+        issuer: input.issuer,
+        subject: input.subject,
+        expiresAt,
+      },
+    });
+    return revoked;
   });
+
   return {
     token,
+    revokedPriorCount,
     session: {
       actorRef: input.actorRef,
       issuer: input.issuer,
@@ -60,14 +117,15 @@ export function readSessionToken(request: NextRequest): string | null {
 
 export async function resolveVerifiedActorSession(
   request: NextRequest,
-  client: PrismaClient = getPrisma()
+  client?: PrismaClient,
 ): Promise<VerifiedActorSession | { error: string; status: number }> {
   const token = readSessionToken(request);
   if (!token) {
     return { error: "UNAUTHENTICATED", status: 401 };
   }
 
-  const row = await client.actorSession.findUnique({
+  const db = client ?? getPrisma();
+  const row = await db.actorSession.findUnique({
     where: { tokenHash: hashSessionToken(token) },
   });
   if (!row || row.revokedAt) {
@@ -77,7 +135,7 @@ export async function resolveVerifiedActorSession(
     return { error: "UNAUTHENTICATED", status: 401 };
   }
 
-  const binding = await client.identityBinding.findUnique({
+  const binding = await db.identityBinding.findUnique({
     where: {
       issuer_subject: { issuer: row.issuer, subject: row.subject },
     },
@@ -107,7 +165,7 @@ export async function resolveVerifiedActorSession(
 
 export async function requireActorSession(
   request: NextRequest,
-  client: PrismaClient = getPrisma()
+  client?: PrismaClient,
 ): Promise<VerifiedActorSession | NextResponse> {
   const resolved = await resolveVerifiedActorSession(request, client);
   if ("error" in resolved) {
@@ -132,18 +190,60 @@ export function actorSessionCookie(token: string, maxAgeSec = ACTOR_SESSION_TTL_
   };
 }
 
+/** Clear with the same attributes used at creation (path / sameSite / secure / httpOnly). */
 export function clearActorSessionCookie() {
   return actorSessionCookie("", 0);
 }
 
+/** @deprecated Prefer revokeAllActorSessionsFromToken for logout. Kept for token-scoped helpers. */
 export async function revokeActorSessionToken(
   token: string,
-  client: PrismaClient = getPrisma()
+  client: PrismaClient = getPrisma(),
 ): Promise<void> {
   const trimmed = token.trim();
   if (!trimmed) return;
   await client.actorSession.updateMany({
     where: { tokenHash: hashSessionToken(trimmed), revokedAt: null },
     data: { revokedAt: new Date() },
+  });
+}
+
+/**
+ * Logout: resolve Actor from the MOC session cookie/token (revoked or not),
+ * then revoke every active MOC session for that Actor only.
+ * Does not use Privy tokens. Does not touch other Actors.
+ */
+export async function revokeAllActorSessionsFromToken(
+  token: string | null | undefined,
+  client: PrismaClient = getPrisma(),
+): Promise<SessionRevokeResult> {
+  const trimmed = token?.trim() ?? "";
+  if (!trimmed) {
+    return { actorResolved: false, mocSessionsRevoked: false, sessionsRevokedCount: 0 };
+  }
+
+  const tokenHash = hashSessionToken(trimmed);
+
+  return client.$transaction(async (tx) => {
+    const matched = await tx.actorSession.findUnique({
+      where: { tokenHash },
+      select: { actorRef: true },
+    });
+    if (!matched) {
+      return { actorResolved: false, mocSessionsRevoked: false, sessionsRevokedCount: 0 };
+    }
+
+    const locked = await lockActorRow(tx, matched.actorRef);
+    if (!locked) {
+      // Session row without Actor is inconsistent — fail closed (no false success).
+      return { actorResolved: false, mocSessionsRevoked: false, sessionsRevokedCount: 0 };
+    }
+
+    const sessionsRevokedCount = await revokeActiveSessionsForActor(tx, matched.actorRef);
+    return {
+      actorResolved: true,
+      mocSessionsRevoked: true,
+      sessionsRevokedCount,
+    };
   });
 }

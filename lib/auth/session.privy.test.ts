@@ -285,6 +285,10 @@ describe("POST /api/identity/session Privy hardening", { timeout: 20_000 }, () =
     const wallets = await db.actorWallet.findMany();
     expect(wallets).toHaveLength(1);
     expect(wallets[0]?.actorRef).toBe(a.value.actorRef);
+    const active = await db.actorSession.count({
+      where: { actorRef: a.value.actorRef, revokedAt: null },
+    });
+    expect(active).toBe(1);
   });
 
   it("TEST 10: a second sequential login keeps the same Actor", async () => {
@@ -317,5 +321,9 @@ describe("POST /api/identity/session Privy hardening", { timeout: 20_000 }, () =
     expect(await db.actorWallet.count()).toBe(1);
     const binding = await db.identityBinding.findFirst();
     expect(binding?.actorRef).toBe(a.value.actorRef);
+    const active = await db.actorSession.count({
+      where: { actorRef: a.value.actorRef, revokedAt: null },
+    });
+    expect(active).toBe(1);
   });
 });

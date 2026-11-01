@@ -90,7 +90,30 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 
 | Document | Purpose |
 |----------|---------|
-| [pilot/README.md](./pilot/README.md) | MOC-PILOT-001 index. Local EVM verified. Base Sepolia not verified |
+| [pilot/README.md](./pilot/README.md) | Pilot index. 001 conditional. 002A conditional, checkout locked |
+| [pilot/MOC-PILOT-002A-READINESS-REPORT.md](./pilot/MOC-PILOT-002A-READINESS-REPORT.md) | 002A local preparation and gaps |
+| [pilot/MOC-PILOT-002A-BASE-SEPOLIA-VERIFICATION.md](./pilot/MOC-PILOT-002A-BASE-SEPOLIA-VERIFICATION.md) | Read-only Base Sepolia USDC observation |
+| [pilot/MOC-PILOT-002A-RPC-ARCHITECTURE.md](./pilot/MOC-PILOT-002A-RPC-ARCHITECTURE.md) | Independent RPC operators |
+| [pilot/MOC-PILOT-002A-PRIVY-INTEGRATION.md](./pilot/MOC-PILOT-002A-PRIVY-INTEGRATION.md) | Privy development setup, session not validated |
+| [pilot/MOC-PILOT-002A-PURCHASE-ORDER-PERSISTENCE.md](./pilot/MOC-PILOT-002A-PURCHASE-ORDER-PERSISTENCE.md) | Server purchase order on PostgreSQL |
+| [pilot/MOC-PILOT-002A-CONTRACT-DEPLOYMENT-PLAN.md](./pilot/MOC-PILOT-002A-CONTRACT-DEPLOYMENT-PLAN.md) | Deploy plan that does not broadcast |
+| [pilot/MOC-PILOT-002A-SIGNER-AND-TREASURY.md](./pilot/MOC-PILOT-002A-SIGNER-AND-TREASURY.md) | Role separation without keys |
+| [pilot/MOC-PILOT-002A-CHECKOUT-STATE-MACHINE.md](./pilot/MOC-PILOT-002A-CHECKOUT-STATE-MACHINE.md) | Checkout states and fail-closed flags |
+| [pilot/MOC-PILOT-002A-TEST-EVIDENCE.md](./pilot/MOC-PILOT-002A-TEST-EVIDENCE.md) | 002A test evidence |
+| [pilot/MOC-PILOT-002A-PREPRODUCTION-RUNBOOK.md](./pilot/MOC-PILOT-002A-PREPRODUCTION-RUNBOOK.md) | Preprod sequence, not executed |
+| [pilot/MOC-PILOT-002A-CTO-APPROVAL-GATE.md](./pilot/MOC-PILOT-002A-CTO-APPROVAL-GATE.md) | Closed CTO decisions |
+| [pilot/MOC-PILOT-002B-PRE-OPERATIONS.md](./pilot/MOC-PILOT-002B-PRE-OPERATIONS.md) | 002B-PRE operational preparation |
+| [pilot/MOC-PILOT-002B-PRE-ACTIVATION-MANIFEST.md](./pilot/MOC-PILOT-002B-PRE-ACTIVATION-MANIFEST.md) | Activation resource states |
+| [pilot/MOC-PILOT-002B-PRE-CTO-APPROVALS.md](./pilot/MOC-PILOT-002B-PRE-CTO-APPROVALS.md) | Separate approvals A through G |
+| [pilot/MOC-PILOT-002B-PRIVY-ROOT-CAUSE.md](./pilot/MOC-PILOT-002B-PRIVY-ROOT-CAUSE.md) | Privy origin mismatch and local recovery |
+| [pilot/MOC-PILOT-002B-AUTH-E2E-EVIDENCE.md](./pilot/MOC-PILOT-002B-AUTH-E2E-EVIDENCE.md) | Real login not executed |
+| [pilot/MOC-PILOT-002B-AUTH-LIFECYCLE.md](./pilot/MOC-PILOT-002B-AUTH-LIFECYCLE.md) | Login → logout → relogin without F5 |
+| [pilot/MOC-PILOT-002B-IDENTITY-GATE.md](./pilot/MOC-PILOT-002B-IDENTITY-GATE.md) | Final identity evidence and commit inventory |
+| [pilot/MOC-PILOT-002B-SESSION-HARDENING.md](./pilot/MOC-PILOT-002B-SESSION-HARDENING.md) | Single active MOC session per Actor |
+| [pilot/MOC-PILOT-002B-ARTIST-STUDIO-READINESS.md](./pilot/MOC-PILOT-002B-ARTIST-STUDIO-READINESS.md) | Studio path without a real session |
+| [pilot/MOC-PILOT-002B-CHECKOUT-INTEGRATION.md](./pilot/MOC-PILOT-002B-CHECKOUT-INTEGRATION.md) | Checkout remains locked |
+| [pilot/MOC-PILOT-002B-SECURITY-REVIEW.md](./pilot/MOC-PILOT-002B-SECURITY-REVIEW.md) | 002B security findings |
+| [pilot/MOC-PILOT-002B-CTO-DECISION.md](./pilot/MOC-PILOT-002B-CTO-DECISION.md) | Conditional marker and human origin action |
 | [pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md](./pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md) | Capability inventory |
 | [pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md](./pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md) | Journey and P0/P1/P2 gaps |
 | [pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md](./pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md) | Fail-closed chain manifest |

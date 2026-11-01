@@ -14,7 +14,7 @@ interface NavigationProps {
 
 export default function Navigation({ locale }: NavigationProps) {
   const t = getTranslations(locale);
-  const { authenticated, logout } = useAuth();
+  const { authenticated, logout, loggingOut } = useAuth();
 
   const links = [
     { href: "/artists", label: t.nav.artists },
@@ -49,14 +49,23 @@ export default function Navigation({ locale }: NavigationProps) {
               </Link>
             ))}
             <LanguageSwitcher currentLocale={locale} />
-            {!authenticated ? (
+            {loggingOut ? (
+              <button
+                type="button"
+                disabled
+                className="px-4 py-2 text-sm border border-border rounded-lg opacity-60 cursor-not-allowed"
+              >
+                {t.auth.loggingOut}
+              </button>
+            ) : !authenticated ? (
               <ConnectArtist
                 variant="modal"
                 className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-background hover:bg-accent-hover transition-colors"
               />
             ) : (
               <button
-                onClick={logout}
+                type="button"
+                onClick={() => void logout()}
                 className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-border/50 transition-colors"
               >
                 {t.auth.logout}

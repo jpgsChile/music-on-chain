@@ -4,6 +4,13 @@ import { useState } from "react";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { useAuth } from "@/lib/auth/useAuth";
+import { useBoundedWait } from "@/lib/auth/useBoundedWait";
+import { usePrivyOriginStatus } from "@/lib/auth/usePrivyOriginStatus";
+import {
+  canInvokePrivyLogin,
+  connectRecoveryAction,
+  resolveAuthConnectGate,
+} from "@/lib/auth/authLifecycle";
 
 interface ConnectArtistProps {
   /** Inline: single button. Modal: open a modal with two options then trigger login. */
@@ -40,28 +47,102 @@ export default function ConnectArtist({
 }: ConnectArtistProps) {
   const locale = useLocale();
   const t = getTranslations(locale);
-  const { ready, login } = useAuth();
+  const { ready, login, loggingOut } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
+  const [originAttempt, setOriginAttempt] = useState(0);
+  const [readyWaitEpoch, setReadyWaitEpoch] = useState(0);
+  const origin = usePrivyOriginStatus(originAttempt);
+  const waitingForReady = (variant === "inline" || modalOpen) && !ready && !loggingOut;
+  const readyTimedOut = useBoundedWait(waitingForReady, 8000, readyWaitEpoch);
+
+  const gate = resolveAuthConnectGate({
+    loggingOut,
+    ready,
+    readyTimedOut,
+    origin,
+  });
+  const recoveryKind = connectRecoveryAction(gate);
 
   const handleConnect = () => {
-    if (!ready) return;
+    if (!canInvokePrivyLogin(gate)) return;
     setModalOpen(false);
     login();
   };
 
+  const handleRecovery = () => {
+    if (recoveryKind === "reset_ready_wait") {
+      setReadyWaitEpoch((epoch) => epoch + 1);
+      return;
+    }
+    if (recoveryKind === "retry_origin") {
+      setOriginAttempt((attempt) => attempt + 1);
+    }
+  };
+
+  const recovery = recoveryKind ? (
+    <div className="space-y-3" role="alert">
+      <p className="text-sm text-foreground/80">
+        {gate === "ready_timed_out"
+          ? t.auth.readyTimeout
+          : gate === "origin_blocked"
+            ? t.auth.originBlocked
+            : t.auth.originUnknown}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleRecovery}
+          className="flex-1 py-3 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover"
+        >
+          {t.auth.retry}
+        </button>
+        <button
+          type="button"
+          onClick={() => setModalOpen(false)}
+          className="flex-1 py-3 rounded-xl font-medium border border-border text-foreground"
+        >
+          {t.auth.cancel}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   if (variant === "inline") {
+    if (recoveryKind) {
+      return (
+        <div className="space-y-2 max-w-xs" role="alert">
+          <p className="text-sm text-foreground/80">
+            {gate === "ready_timed_out"
+              ? t.auth.readyTimeout
+              : gate === "origin_blocked"
+                ? t.auth.originBlocked
+                : t.auth.originUnknown}
+          </p>
+          <button
+            type="button"
+            onClick={handleRecovery}
+            className={
+              className ||
+              "inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-accent text-background hover:bg-accent-hover transition-colors"
+            }
+          >
+            {t.auth.retry}
+          </button>
+        </div>
+      );
+    }
     return (
       <button
         type="button"
-        onClick={login}
-        disabled={!ready}
+        onClick={handleConnect}
+        disabled={!canInvokePrivyLogin(gate)}
         className={
           className ||
           "inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-accent text-background hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         }
       >
         <WalletIcon />
-        {ready ? t.auth.connectCtaShort : t.auth.loading}
+        {canInvokePrivyLogin(gate) ? t.auth.connectCtaShort : t.auth.loading}
       </button>
     );
   }
@@ -71,13 +152,14 @@ export default function ConnectArtist({
       <button
         type="button"
         onClick={() => setModalOpen(true)}
+        disabled={loggingOut}
         className={
           className ||
-          "inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-accent text-background hover:bg-accent-hover transition-colors"
+          "inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-accent text-background hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         }
       >
         <WalletIcon />
-        {t.auth.connectCtaShort}
+        {loggingOut ? t.auth.loggingOut : t.auth.connectCtaShort}
       </button>
       {modalOpen && (
         <div
@@ -106,7 +188,8 @@ export default function ConnectArtist({
               <button
                 type="button"
                 onClick={handleConnect}
-                className="flex items-start gap-4 p-4 rounded-xl border-2 border-border hover:border-accent/50 hover:bg-accent/5 transition-all text-left group"
+                disabled={!canInvokePrivyLogin(gate)}
+                className="flex items-start gap-4 p-4 rounded-xl border-2 border-border hover:border-accent/50 hover:bg-accent/5 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="p-2 rounded-lg bg-accent/20 text-accent group-hover:bg-accent/30">
                   <WalletIcon />
@@ -123,7 +206,8 @@ export default function ConnectArtist({
               <button
                 type="button"
                 onClick={handleConnect}
-                className="flex items-start gap-4 p-4 rounded-xl border-2 border-border hover:border-accent/50 hover:bg-accent/5 transition-all text-left group"
+                disabled={!canInvokePrivyLogin(gate)}
+                className="flex items-start gap-4 p-4 rounded-xl border-2 border-border hover:border-accent/50 hover:bg-accent/5 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="p-2 rounded-lg bg-foreground/10 text-foreground group-hover:bg-foreground/20">
                   <MailIcon />
@@ -139,14 +223,16 @@ export default function ConnectArtist({
               </button>
             </div>
             <div className="px-6 pb-6">
-              <button
-                type="button"
-                onClick={handleConnect}
-                disabled={!ready}
-                className="w-full py-3 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {ready ? t.auth.connectCta : t.auth.loading}
-              </button>
+              {recovery ?? (
+                <button
+                  type="button"
+                  onClick={handleConnect}
+                  disabled={!canInvokePrivyLogin(gate)}
+                  className="w-full py-3 rounded-xl font-medium bg-accent text-background hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {canInvokePrivyLogin(gate) ? t.auth.connectCta : t.auth.loading}
+                </button>
+              )}
             </div>
           </div>
         </div>
