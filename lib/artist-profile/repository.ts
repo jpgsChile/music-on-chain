@@ -110,6 +110,18 @@ export async function getProfileByActorRef(
   return toRecord(row);
 }
 
+export async function getProfileById(
+  artistProfileId: string
+): Promise<ArtistProfileRecord | null> {
+  const id = artistProfileId?.trim();
+  if (!id) return null;
+  const row = await getPrisma().artistProfile.findUnique({
+    where: { id },
+  });
+  if (!row) return null;
+  return toRecord(row);
+}
+
 export async function claimOrphanProfile(
   actorRef: string,
   wallet: string | null

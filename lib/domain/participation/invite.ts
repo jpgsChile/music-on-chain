@@ -5,6 +5,7 @@ import { getPrisma } from "@/lib/db";
 import {
   CONSENT_PURPOSE,
   CONSENT_VERSION,
+  INVITE_ACCEPT_STATEMENT_ID,
   buildParticipationConsentPayload,
   participationConsentHash,
 } from "@/lib/domain/sovereignty/consent";
@@ -91,7 +92,11 @@ export async function acceptParticipationInvite(
   const tokenHash = hashSessionToken(token);
   const invite = await client.participationInvite.findUnique({
     where: { tokenHash },
-    include: { participation: { include: { release: { select: { id: true, actorRef: true } } } } },
+    include: {
+      participation: {
+        include: { release: { select: { id: true, actorRef: true, version: true } } },
+      },
+    },
   });
   if (!invite) throw new Error("INVALID_INVITE");
   if (invite.participation.release.actorRef === input.actorRef) {
@@ -101,7 +106,7 @@ export async function acceptParticipationInvite(
   const decision = await client.$transaction(async (tx) => {
     const current = await tx.participation.findUnique({
       where: { id: invite.participationId },
-      include: { release: { select: { id: true, actorRef: true } } },
+      include: { release: { select: { id: true, actorRef: true, version: true } } },
     });
     if (!current) throw new Error("PARTICIPATION_NOT_FOUND");
     if (acceptReadBarrier) await acceptReadBarrier();
@@ -117,7 +122,9 @@ export async function acceptParticipationInvite(
       actorRef: input.actorRef,
       role: current.role,
       revenueSharePercent: current.revenueSharePercent,
+      revenueShareBps: current.revenueShareBps,
       releaseId: current.release.id,
+      releaseVersion: current.release.version,
     });
     const consentPayloadHash = participationConsentHash(payload);
     if (current.actorRef && current.actorRef !== input.actorRef) throw new Error("ALREADY_BOUND");
@@ -161,10 +168,56 @@ export async function acceptParticipationInvite(
     if (stamped.count !== 1) {
       const again = await tx.participationInvite.findUnique({ where: { id: stored.id } });
       if (again?.consentPayloadHash === consentPayloadHash) {
+        await tx.participationConsentRecord.upsert({
+          where: {
+            participationId_actorRef_payloadHash: {
+              participationId: current.id,
+              actorRef: input.actorRef,
+              payloadHash: consentPayloadHash,
+            },
+          },
+          create: {
+            participationId: current.id,
+            releaseId: current.release.id,
+            releaseVersion: current.release.version,
+            actorRef: input.actorRef,
+            payloadHash: consentPayloadHash,
+            consentVersion: CONSENT_VERSION,
+            consentPurpose: CONSENT_PURPOSE,
+            statementId: INVITE_ACCEPT_STATEMENT_ID,
+            source: "INVITE_ACCEPT",
+            acceptedAt: again?.acceptedAt ?? new Date(),
+          },
+          update: { revokedAt: null },
+        });
         return { consentPayloadHash, idempotent: true as const };
       }
       await rejectConflictingConsent(tx, current.id, input.actorRef);
     }
+
+    await tx.participationConsentRecord.upsert({
+      where: {
+        participationId_actorRef_payloadHash: {
+          participationId: current.id,
+          actorRef: input.actorRef,
+          payloadHash: consentPayloadHash,
+        },
+      },
+      create: {
+        participationId: current.id,
+        releaseId: current.release.id,
+        releaseVersion: current.release.version,
+        actorRef: input.actorRef,
+        payloadHash: consentPayloadHash,
+        consentVersion: CONSENT_VERSION,
+        consentPurpose: CONSENT_PURPOSE,
+        statementId: INVITE_ACCEPT_STATEMENT_ID,
+        source: "INVITE_ACCEPT",
+        acceptedAt: new Date(),
+      },
+      update: { revokedAt: null, acceptedAt: new Date() },
+    });
+
     return { consentPayloadHash, idempotent: false as const };
   });
 

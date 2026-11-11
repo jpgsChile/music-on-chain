@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import type {
   ReleaseWizardState,
   WizardStep,
@@ -15,39 +15,137 @@ import {
   createEmptyCollaborator,
 } from "@/types/upload";
 import { getStepErrors } from "./validation";
-import { mintSongNFT } from "@/lib/contracts/songNft";
-import { addExtraTrack } from "@/lib/artistTracksStorage";
-import { getArtistByWallet } from "@/data/artists";
-import { savePublishedRelease } from "@/lib/release/storage";
-import { resolveReleaseCoverUrl } from "@/lib/release/coverUrl";
+import { uploadDurableMedia } from "@/lib/media/durableUpload";
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("COVER_READ_FAILED"));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("COVER_READ_FAILED"));
-    reader.readAsDataURL(file);
-  });
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `draft-${crypto.randomUUID()}`;
+  }
+  return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function draftStorageKey(artistProfileId: string) {
+  return `moc:studio-draft:${artistProfileId}`;
 }
 
 export interface UseReleaseWizardOptions {
   actorRef: string;
-  artistWallet: string;
+  artistProfileId: string | null;
+  artistWallet?: string;
   artistName?: string;
   onComplete?: (releaseId: string) => void;
 }
 
 export function useReleaseWizard({
   actorRef,
-  artistWallet,
+  artistProfileId,
   artistName,
   onComplete,
 }: UseReleaseWizardOptions) {
-  const [state, setState] = useState<ReleaseWizardState>(INITIAL_RELEASE_STATE);
+  const [state, setState] = useState<ReleaseWizardState>(() => ({
+    ...INITIAL_RELEASE_STATE,
+    draftIdempotencyKey: newIdempotencyKey(),
+  }));
   const [errors, setErrors] = useState<ReleaseValidationErrors>({});
+  const savingLock = useRef(false);
+  const profileRef = useRef(artistProfileId);
+
+  useEffect(() => {
+    if (profileRef.current && artistProfileId && profileRef.current !== artistProfileId) {
+      // Profile switch: reset wizard — never mix releases across profiles.
+      setState({
+        ...INITIAL_RELEASE_STATE,
+        draftIdempotencyKey: newIdempotencyKey(),
+      });
+      setErrors({});
+      savingLock.current = false;
+    }
+    profileRef.current = artistProfileId;
+  }, [artistProfileId]);
+
+  // Resume DRAFT id from sessionStorage (metadata only — Files stay local).
+  useEffect(() => {
+    if (!artistProfileId || typeof window === "undefined") return;
+    try {
+      const raw = sessionStorage.getItem(draftStorageKey(artistProfileId));
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        draftId?: string;
+        draftIdempotencyKey?: string;
+      };
+      if (!parsed.draftId || !parsed.draftIdempotencyKey) return;
+      setState((s) => ({
+        ...s,
+        draftId: parsed.draftId!,
+        draftIdempotencyKey: parsed.draftIdempotencyKey!,
+        publishedId: parsed.draftId!,
+        draftStatus: "saved",
+      }));
+      void (async () => {
+        const res = await fetch(
+          `/api/releases/${encodeURIComponent(parsed.draftId!)}?artistProfileId=${encodeURIComponent(artistProfileId)}`,
+          { credentials: "include" }
+        );
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.ok || !json.value) return;
+        const v = json.value as {
+          id: string;
+          title: string;
+          releaseType: string;
+          language: string;
+          primaryGenre: string;
+          secondaryGenre?: string;
+          description?: string;
+          soloCreator?: boolean;
+          coverMediaAssetId?: string | null;
+          status?: string;
+          tracks?: {
+            title: string;
+            version?: string;
+            durationSec?: number | null;
+            explicit?: boolean;
+            lyrics?: string;
+            masterMediaAssetId?: string | null;
+            previewMediaAssetId?: string | null;
+          }[];
+        };
+        if (v.status && v.status !== "DRAFT") return;
+        setState((s) => ({
+          ...s,
+          draftId: v.id,
+          publishedId: v.id,
+          draftStatus: "saved",
+          title: v.title ?? s.title,
+          releaseType: (v.releaseType as ReleaseWizardState["releaseType"]) || s.releaseType,
+          language: v.language || s.language,
+          primaryGenre: v.primaryGenre || s.primaryGenre,
+          secondaryGenre: v.secondaryGenre ?? s.secondaryGenre,
+          description: v.description ?? s.description,
+          soloCreator: v.soloCreator ?? s.soloCreator,
+          coverMediaAssetId: v.coverMediaAssetId ?? s.coverMediaAssetId,
+          coverUploadPhase: v.coverMediaAssetId ? "ready" : s.coverUploadPhase,
+          tracks:
+            Array.isArray(v.tracks) && v.tracks.length
+              ? v.tracks.map((t) => ({
+                  ...createEmptyTrack(),
+                  title: t.title,
+                  version: t.version ?? "",
+                  durationSec: t.durationSec ?? null,
+                  explicit: Boolean(t.explicit),
+                  lyrics: t.lyrics ?? "",
+                  masterMediaAssetId: t.masterMediaAssetId ?? null,
+                  previewMediaAssetId: t.previewMediaAssetId ?? null,
+                  mediaAssetId: t.masterMediaAssetId ?? null,
+                  masterUploadPhase: t.masterMediaAssetId ? "ready" : "idle",
+                  previewUploadPhase: t.previewMediaAssetId ? "ready" : "idle",
+                }))
+              : s.tracks,
+        }));
+      })();
+    } catch {
+      /* ignore corrupt session preference */
+    }
+  }, [artistProfileId]);
 
   const setStep = useCallback((step: WizardStep) => {
     setState((s) => ({ ...s, step }));
@@ -174,7 +272,11 @@ export function useReleaseWizard({
     });
   }, []);
 
-  const publish = useCallback(async () => {
+  /**
+   * Save DRAFT — durable media + API. No mint. No PUBLISHED. No commercial unlock.
+   */
+  const saveDraft = useCallback(async () => {
+    if (savingLock.current) return;
     const stepErrors = {
       ...getStepErrors(1, state),
       ...getStepErrors(2, state),
@@ -185,152 +287,222 @@ export function useReleaseWizard({
       setErrors(stepErrors);
       return;
     }
+    if (!artistProfileId) {
+      update("publishError", "ARTIST_PROFILE_REQUIRED");
+      return;
+    }
 
+    savingLock.current = true;
     update("isPublishing", true);
     update("publishError", null);
+    update("draftStatus", "saving");
 
     try {
-      const primary = state.tracks[0];
-      const metadata = {
-        name: state.title,
-        releaseType: state.releaseType,
-        language: state.language,
-        primaryGenre: state.primaryGenre,
-        secondaryGenre: state.secondaryGenre || undefined,
-        description: state.description || undefined,
-        tracks: state.tracks.map((t) => ({
-          title: t.title,
-          version: t.version || undefined,
-          durationSec: t.durationSec,
-          explicit: t.explicit,
-        })),
-        soloCreator: state.soloCreator,
-        collaborators: state.soloCreator
-          ? [{ name: artistName || "Artista", role: "composer", percentage: 100 }]
-          : state.collaborators,
-        pricingModels: state.pricingModels,
-        priceUsdc: state.priceUsdc,
-        network: "base",
-        currency: "USDC",
-      };
-
-      const tokenURI =
-        "data:application/json," + encodeURIComponent(JSON.stringify(metadata));
-      let tokenId: string | null = null;
-      if (artistWallet) {
-        const result = await mintSongNFT({
-          artistAddress: artistWallet,
-          tokenURI,
-        });
-        if (!result.success) {
-          update("publishError", result.error ?? "No se pudo publicar. Intenta de nuevo.");
-          return;
+      let coverMediaAssetId = state.coverMediaAssetId;
+      if (state.coverFile && !coverMediaAssetId) {
+        update("coverUploadPhase", "uploading");
+        try {
+          const cover = await uploadDurableMedia({
+            artistProfileId,
+            mediaKind: "COVER",
+            file: state.coverFile,
+            idempotencyKey: `${state.draftIdempotencyKey}:cover`,
+          });
+          coverMediaAssetId = cover.mediaAssetId;
+          setState((s) => ({
+            ...s,
+            coverMediaAssetId,
+            coverUploadPhase: "ready",
+            coverError: null,
+          }));
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "COVER_UPLOAD_FAILED";
+          setState((s) => ({
+            ...s,
+            coverUploadPhase: "error",
+            coverError: msg,
+          }));
+          throw e;
         }
-        tokenId = result.tokenId ?? null;
       }
 
-      const artist = artistWallet ? getArtistByWallet(artistWallet) : undefined;
-      const slug =
-        artist?.slug ||
-        (artistWallet
-          ? `wallet-${artistWallet.replace(/^0x/i, "").slice(0, 8).toLowerCase()}`
-          : `actor-${actorRef.slice(-8)}`);
+      const trackPayload: {
+        title: string;
+        version: string;
+        durationSec: number | null;
+        explicit: boolean;
+        lyrics: string;
+        masterMediaAssetId: string | null;
+        previewMediaAssetId: string | null;
+      }[] = [];
 
-      const audioUrl = primary?.previewUrl || "";
-      const storedTrack = addExtraTrack(slug, {
-        title: primary?.title || state.title,
-        audioUrl,
-        price: state.priceUsdc,
-      });
+      const nextTracks = [...state.tracks];
+      for (let i = 0; i < nextTracks.length; i++) {
+        const track = nextTracks[i];
+        let masterId = track.masterMediaAssetId ?? track.mediaAssetId;
+        let previewId = track.previewMediaAssetId;
 
-      // Persist a durable cover (data URL). Never store ephemeral blob: previews.
-      const durableCoverUrl = state.coverFile
-        ? await readFileAsDataUrl(state.coverFile)
-        : resolveReleaseCoverUrl(state.coverUrl);
+        if (track.file && !masterId) {
+          nextTracks[i] = {
+            ...track,
+            masterUploadPhase: "uploading",
+            mediaError: null,
+          };
+          setState((s) => ({
+            ...s,
+            tracks: s.tracks.map((t) =>
+              t.id === track.id
+                ? { ...t, masterUploadPhase: "uploading", mediaError: null }
+                : t
+            ),
+          }));
+          try {
+            const master = await uploadDurableMedia({
+              artistProfileId,
+              mediaKind: "MASTER",
+              file: track.file,
+              idempotencyKey: `${state.draftIdempotencyKey}:master:${track.id}`,
+            });
+            masterId = master.mediaAssetId;
+            nextTracks[i] = {
+              ...nextTracks[i],
+              masterMediaAssetId: masterId,
+              mediaAssetId: masterId,
+              masterUploadPhase: "ready",
+            };
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : "MASTER_UPLOAD_FAILED";
+            nextTracks[i] = {
+              ...nextTracks[i],
+              masterUploadPhase: "error",
+              mediaError: msg,
+            };
+            setState((s) => ({ ...s, tracks: nextTracks }));
+            throw e;
+          }
+        }
 
-      const persisted = await fetch("/api/releases", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          title: state.title,
-          releaseType: state.releaseType,
-          language: state.language,
-          primaryGenre: state.primaryGenre,
-          secondaryGenre: state.secondaryGenre,
-          description: state.description,
-          coverUrl: durableCoverUrl,
-          soloCreator: state.soloCreator,
-          primaryDisplayName: artistName,
-          collaborators: state.soloCreator ? [] : state.collaborators,
-          pricingModels: state.pricingModels,
-          priceUsdc: state.priceUsdc,
-          tokenId,
-          tracks: state.tracks.map((t) => ({
-            title: t.title,
-            version: t.version,
-            durationSec: t.durationSec,
-            explicit: t.explicit,
-            lyrics: t.lyrics,
-            previewUrl: t.previewUrl,
-          })),
-        }),
-      });
-      const persistedJson = await persisted.json().catch(() => ({}));
-      if (!persisted.ok || !persistedJson?.ok) {
-        update("publishError", persistedJson.error ?? "No se pudo guardar el lanzamiento.");
-        return;
+        // PREVIEW is optional for incomplete DRAFT — never invent from MASTER without approval.
+        trackPayload.push({
+          title: track.title,
+          version: track.version,
+          durationSec: track.durationSec,
+          explicit: track.explicit,
+          lyrics: track.lyrics,
+          masterMediaAssetId: masterId,
+          previewMediaAssetId: previewId,
+        });
       }
+      setState((s) => ({ ...s, tracks: nextTracks }));
 
-      const releaseId = savePublishedRelease({
-        id: persistedJson.value.id,
-        actorRef,
-        wallet: artistWallet ? artistWallet.toLowerCase() : "",
-        artistSlug: slug,
+      const body = {
+        artistProfileId,
+        draftIdempotencyKey: state.draftIdempotencyKey,
         title: state.title,
         releaseType: state.releaseType,
         language: state.language,
         primaryGenre: state.primaryGenre,
         secondaryGenre: state.secondaryGenre,
         description: state.description,
-        coverUrl: durableCoverUrl,
-        trackIds: [storedTrack.id],
-        tracks: state.tracks.map((t) => ({
-          title: t.title,
-          version: t.version,
-          durationSec: t.durationSec,
-          explicit: t.explicit,
-          lyrics: t.lyrics,
-          previewUrl: t.previewUrl,
-        })),
         soloCreator: state.soloCreator,
+        primaryDisplayName: artistName,
         collaborators: state.soloCreator ? [] : state.collaborators,
-        pricingModels: state.pricingModels,
-        priceUsdc: state.priceUsdc,
-        network: "base",
-        currency: "USDC",
-        tokenId,
-        publishedAt: new Date().toISOString(),
-      });
+        coverMediaAssetId,
+        tracks: trackPayload,
+      };
 
-      update("publishedId", releaseId);
-      onComplete?.(releaseId);
+      let releaseId = state.draftId;
+      if (!releaseId) {
+        const persisted = await fetch("/api/releases", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const persistedJson = await persisted.json().catch(() => ({}));
+        if (!persisted.ok || !persistedJson?.ok) {
+          throw new Error(
+            persistedJson.error ?? "DRAFT_CREATE_FAILED"
+          );
+        }
+        releaseId = persistedJson.value.id as string;
+        if (persistedJson.value.status !== "DRAFT") {
+          throw new Error("UNEXPECTED_RELEASE_STATUS");
+        }
+        if (persistedJson.value.publishedAt) {
+          throw new Error("UNEXPECTED_PUBLISHED_AT");
+        }
+      } else {
+        const patched = await fetch(`/api/releases/${encodeURIComponent(releaseId)}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            artistProfileId,
+            title: state.title,
+            description: state.description,
+            coverMediaAssetId,
+            tracks: trackPayload,
+          }),
+        });
+        const patchedJson = await patched.json().catch(() => ({}));
+        if (!patched.ok || !patchedJson?.ok) {
+          throw new Error(patchedJson.error ?? "DRAFT_UPDATE_FAILED");
+        }
+      }
+
+      try {
+        sessionStorage.setItem(
+          draftStorageKey(artistProfileId),
+          JSON.stringify({
+            draftId: releaseId,
+            draftIdempotencyKey: state.draftIdempotencyKey,
+          })
+        );
+      } catch {
+        /* non-authoritative preference only */
+      }
+
+      setState((s) => ({
+        ...s,
+        draftId: releaseId,
+        publishedId: releaseId,
+        coverMediaAssetId,
+        draftStatus: "saved",
+        publishError: null,
+      }));
+      onComplete?.(releaseId!);
     } catch (e) {
-      update(
-        "publishError",
-        e instanceof Error ? e.message : "No se pudo publicar. Intenta de nuevo."
-      );
+      const msg = e instanceof Error ? e.message : "DRAFT_SAVE_FAILED";
+      setState((s) => ({
+        ...s,
+        publishError: msg,
+        draftStatus: "error",
+      }));
     } finally {
+      savingLock.current = false;
       update("isPublishing", false);
     }
-  }, [state, actorRef, artistWallet, artistName, update, onComplete]);
+  }, [state, artistProfileId, artistName, update, onComplete]);
+
+  /** @deprecated Publish is fail-closed; use saveDraft. Kept as alias for StepReview wiring. */
+  const publish = saveDraft;
 
   const reset = useCallback(() => {
-    setState(INITIAL_RELEASE_STATE);
+    if (artistProfileId) {
+      try {
+        sessionStorage.removeItem(draftStorageKey(artistProfileId));
+      } catch {
+        /* ignore */
+      }
+    }
+    setState({
+      ...INITIAL_RELEASE_STATE,
+      draftIdempotencyKey: newIdempotencyKey(),
+    });
     setErrors({});
-  }, []);
+    savingLock.current = false;
+  }, [artistProfileId]);
 
   return {
     state,
@@ -350,6 +522,7 @@ export function useReleaseWizard({
     updateCollaborator,
     removeCollaborator,
     togglePricingModel,
+    saveDraft,
     publish,
     reset,
   };

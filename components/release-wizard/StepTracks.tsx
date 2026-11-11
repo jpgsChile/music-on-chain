@@ -60,7 +60,13 @@ function TrackCard({
   const handleFile = async (file: File | null) => {
     if (!file) {
       if (track.previewUrl) URL.revokeObjectURL(track.previewUrl);
-      onUpdate({ file: null, previewUrl: null, durationSec: null });
+      onUpdate({
+        file: null,
+        previewUrl: null,
+        durationSec: null,
+        masterUploadPhase: "idle",
+        mediaError: null,
+      });
       return;
     }
     if (track.previewUrl) URL.revokeObjectURL(track.previewUrl);
@@ -71,6 +77,11 @@ function TrackCard({
       previewUrl,
       durationSec,
       title: track.title || file.name.replace(/\.[^.]+$/, ""),
+      // Local blob only — durable MASTER upload happens on save DRAFT.
+      masterMediaAssetId: null,
+      mediaAssetId: null,
+      masterUploadPhase: "selected",
+      mediaError: null,
     });
   };
 
@@ -107,11 +118,20 @@ function TrackCard({
           className="hidden"
           onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
         />
-        {track.file ? (
+        {track.file || track.masterMediaAssetId ? (
           <div>
-            <p className="text-sm font-medium text-foreground truncate">{track.file.name}</p>
+            <p className="text-sm font-medium text-foreground truncate">
+              {track.file?.name ?? t.mediaReady}
+            </p>
             <p className="mt-1 text-xs text-foreground/45">
-              {(track.file.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(track.durationSec)}
+              {track.file
+                ? `${(track.file.size / (1024 * 1024)).toFixed(2)} MB · ${formatDuration(track.durationSec)}`
+                : t.masterReadyHint}
+              {track.masterUploadPhase === "uploading" || track.masterUploadPhase === "verifying"
+                ? ` · ${t.mediaUploading}`
+                : null}
+              {track.masterUploadPhase === "ready" ? ` · ${t.mediaReady}` : null}
+              {track.mediaError ? ` · ${track.mediaError}` : null}
             </p>
             <button
               type="button"

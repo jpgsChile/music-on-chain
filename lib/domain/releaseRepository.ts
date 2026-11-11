@@ -1,4 +1,5 @@
 import { getPrisma } from "@/lib/db";
+import { assertLegacyPublishWriterAllowed } from "@/lib/domain/release/legacyPublishWriter";
 import { resolveReleaseCoverUrl } from "@/lib/release/coverUrl";
 import type { ReleaseCollaborator, ReleaseType, PricingModel } from "@/types/upload";
 
@@ -27,7 +28,15 @@ export type PersistReleaseInput = {
   }[];
 };
 
+/**
+ * Legacy catalog writer for economics / pilot fixtures only.
+ *
+ * G4-B3: public `POST /api/releases` uses `createDraftRelease` (DRAFT-first).
+ * This function still sets `status: "PUBLISHED"` explicitly for in-process tests
+ * that need a published catalog row without going through the HTTP publish gate.
+ */
 export async function persistMusicRelease(input: PersistReleaseInput) {
+  assertLegacyPublishWriterAllowed("persistMusicRelease");
   const participations: {
     displayName: string;
     email: string | null;
@@ -71,6 +80,7 @@ export async function persistMusicRelease(input: PersistReleaseInput) {
         secondaryGenre: input.secondaryGenre,
         description: input.description,
         coverUrl: resolveReleaseCoverUrl(input.coverUrl),
+        // Explicit PUBLISHED — unchanged in B1 (default DRAFT alone is insufficient).
         status: "PUBLISHED",
         soloCreator: input.soloCreator,
         pricingModels: JSON.stringify(input.pricingModels),

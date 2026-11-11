@@ -63,6 +63,7 @@ export async function buildSovereigntyExport(
       title: true,
       releaseType: true,
       status: true,
+      version: true,
       participations: {
         select: {
           id: true,
@@ -93,7 +94,9 @@ export async function buildSovereigntyExport(
       role: true,
       displayName: true,
       revenueSharePercent: true,
-      release: { select: { id: true, workId: true, title: true, releaseType: true, status: true } },
+      release: {
+        select: { id: true, workId: true, title: true, releaseType: true, status: true, version: true },
+      },
       invite: {
         select: {
           acceptedAt: true,
@@ -112,8 +115,10 @@ export async function buildSovereigntyExport(
   ].sort((a, b) => a.id.localeCompare(b.id));
 
   const participationRows = [
-    ...owned.flatMap((release) => release.participations),
-    ...collaborated,
+    ...owned.flatMap((release) =>
+      release.participations.map((p) => ({ ...p, releaseVersion: release.version }))
+    ),
+    ...collaborated.map((row) => ({ ...row, releaseVersion: row.release.version })),
   ].sort((a, b) => a.id.localeCompare(b.id));
 
   const participations = participationRows.map((row) => ({
@@ -126,7 +131,16 @@ export async function buildSovereigntyExport(
   }));
 
   const consents = participationRows.map((row) => {
-    const currentHash = row.actorRef ? currentConsentHash(row) : null;
+    const currentHash = row.actorRef
+      ? currentConsentHash({
+          id: row.id,
+          actorRef: row.actorRef,
+          role: row.role,
+          revenueSharePercent: row.revenueSharePercent,
+          releaseId: row.releaseId,
+          releaseVersion: row.releaseVersion,
+        })
+      : null;
     return {
       participationId: row.id,
       actorRef: row.actorRef,
@@ -333,7 +347,9 @@ function currentConsentHash(row: {
   actorRef: string | null;
   role: string;
   revenueSharePercent: number;
+  revenueShareBps?: number | null;
   releaseId: string;
+  releaseVersion?: number;
 }): string | null {
   if (!row.actorRef) return null;
   try {
@@ -343,7 +359,9 @@ function currentConsentHash(row: {
         actorRef: row.actorRef,
         role: row.role,
         revenueSharePercent: row.revenueSharePercent,
+        revenueShareBps: row.revenueShareBps,
         releaseId: row.releaseId,
+        releaseVersion: row.releaseVersion ?? 1,
       })
     );
   } catch {

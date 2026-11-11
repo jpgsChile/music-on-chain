@@ -27,6 +27,7 @@ export function validateStep1(
     | "primaryGenre"
     | "coverUrl"
     | "coverFile"
+    | "coverMediaAssetId"
   >
 ): ReleaseValidationErrors {
   const err: ReleaseValidationErrors = {};
@@ -38,7 +39,7 @@ export function validateStep1(
   if (!state.language?.trim()) err.language = "Elige un idioma.";
   if (!state.primaryGenre?.trim()) err.primaryGenre = "Elige un género principal.";
 
-  if (!state.coverUrl && !state.coverFile) {
+  if (!state.coverUrl && !state.coverFile && !state.coverMediaAssetId) {
     err.cover = "Sube la portada del lanzamiento.";
   } else if (state.coverFile) {
     const mb = state.coverFile.size / (1024 * 1024);
@@ -56,24 +57,27 @@ export function validateStep2(
     return err;
   }
   for (const track of state.tracks) {
-    if (!track.file) {
+    const hasDurableMaster = Boolean(track.masterMediaAssetId || track.mediaAssetId);
+    if (!track.file && !hasDurableMaster) {
       err.trackFile = "Cada pista necesita un archivo WAV (u audio).";
       return err;
     }
-    const type = track.file.type?.toLowerCase() || "";
-    const name = track.file.name.toLowerCase();
-    const looksWav = name.endsWith(".wav") || type.includes("wav");
-    const allowed = ACCEPTED_AUDIO.split(",").some(
-      (a) => type === a.trim() || type.startsWith("audio/")
-    );
-    if (!allowed && !looksWav) {
-      err.trackFile = "Formato no válido. Preferimos WAV (también MP3, OGG, M4A).";
-      return err;
-    }
-    const mb = track.file.size / (1024 * 1024);
-    if (mb > MAX_AUDIO_MB) {
-      err.trackFile = `El audio no puede superar ${MAX_AUDIO_MB} MB.`;
-      return err;
+    if (track.file) {
+      const type = track.file.type?.toLowerCase() || "";
+      const name = track.file.name.toLowerCase();
+      const looksWav = name.endsWith(".wav") || type.includes("wav");
+      const allowed = ACCEPTED_AUDIO.split(",").some(
+        (a) => type === a.trim() || type.startsWith("audio/")
+      );
+      if (!allowed && !looksWav) {
+        err.trackFile = "Formato no válido. Preferimos WAV (también MP3, OGG, M4A).";
+        return err;
+      }
+      const mb = track.file.size / (1024 * 1024);
+      if (mb > MAX_AUDIO_MB) {
+        err.trackFile = `El audio no puede superar ${MAX_AUDIO_MB} MB.`;
+        return err;
+      }
     }
     if (!track.title.trim()) {
       err.trackTitle = "Cada pista necesita un título.";

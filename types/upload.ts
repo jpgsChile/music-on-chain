@@ -67,10 +67,28 @@ export const LANGUAGES = [
   "Otro",
 ] as const;
 
+export type MediaUploadPhase =
+  | "idle"
+  | "selected"
+  | "uploading"
+  | "verifying"
+  | "ready"
+  | "error";
+
 export interface ReleaseTrack {
   id: string;
   file: File | null;
+  /** Local blob: UI preview only — never a durable storage URL. */
   previewUrl: string | null;
+  /** @deprecated Prefer masterMediaAssetId / previewMediaAssetId */
+  mediaAssetId: string | null;
+  /** D6-G2 durable MASTER MediaAsset id. */
+  masterMediaAssetId: string | null;
+  /** D6-G2 durable PREVIEW MediaAsset id (optional for incomplete DRAFT). */
+  previewMediaAssetId: string | null;
+  masterUploadPhase: MediaUploadPhase;
+  previewUploadPhase: MediaUploadPhase;
+  mediaError: string | null;
   title: string;
   version: string;
   durationSec: number | null;
@@ -100,7 +118,12 @@ export interface ReleaseWizardState {
   secondaryGenre: string;
   description: string;
   coverFile: File | null;
+  /** Local blob: preview only — never a durable storage URL. */
   coverUrl: string | null;
+  /** D6-G2 durable COVER MediaAsset id. */
+  coverMediaAssetId: string | null;
+  coverUploadPhase: MediaUploadPhase;
+  coverError: string | null;
   // Step 2 – Tracks
   tracks: ReleaseTrack[];
   // Step 3 – Collaborators
@@ -109,10 +132,14 @@ export interface ReleaseWizardState {
   // Step 4 – Pricing
   pricingModels: PricingModel[];
   priceUsdc: number;
-  // Step 5 – Publish
+  // Step 5 – Save DRAFT (publish gated until D-G4 ACCEPTED)
   isPublishing: boolean;
   publishError: string | null;
+  /** Persisted DRAFT id (not a commercial publication). */
   publishedId: string | null;
+  draftId: string | null;
+  draftIdempotencyKey: string | null;
+  draftStatus: "none" | "saving" | "saved" | "error";
 }
 
 export type ReleaseValidationErrors = Partial<{
@@ -138,6 +165,12 @@ export function createEmptyTrack(): ReleaseTrack {
     id: uid("track"),
     file: null,
     previewUrl: null,
+    mediaAssetId: null,
+    masterMediaAssetId: null,
+    previewMediaAssetId: null,
+    masterUploadPhase: "idle",
+    previewUploadPhase: "idle",
+    mediaError: null,
     title: "",
     version: "",
     durationSec: null,
@@ -169,6 +202,9 @@ export const INITIAL_RELEASE_STATE: ReleaseWizardState = {
   description: "",
   coverFile: null,
   coverUrl: null,
+  coverMediaAssetId: null,
+  coverUploadPhase: "idle",
+  coverError: null,
   tracks: [createEmptyTrack()],
   soloCreator: true,
   collaborators: [],
@@ -177,6 +213,9 @@ export const INITIAL_RELEASE_STATE: ReleaseWizardState = {
   isPublishing: false,
   publishError: null,
   publishedId: null,
+  draftId: null,
+  draftIdempotencyKey: null,
+  draftStatus: "none",
 };
 
 /** @deprecated Use ReleaseWizardState – kept for gradual migration */

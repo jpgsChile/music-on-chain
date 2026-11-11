@@ -23,13 +23,15 @@ interface ReleaseWizardProps {
 export default function ReleaseWizard({ actorRef, artistWallet, onComplete }: ReleaseWizardProps) {
   const locale = useLocale();
   const t = getTranslations(locale).uploadWizard as Record<string, string>;
-  const { profile } = useArtistProfile(artistWallet, actorRef);
+  const { profile, loading: profileLoading } = useArtistProfile(artistWallet, actorRef);
   const catalog = useMemo(() => getArtistByWallet(artistWallet), [artistWallet]);
   const artistName =
     profile?.artisticName?.trim() || catalog?.name || t.defaultArtist;
+  const artistProfileId = profile?.id ?? null;
 
   const wizard = useReleaseWizard({
     actorRef,
+    artistProfileId,
     artistWallet,
     artistName,
     onComplete,
@@ -50,7 +52,7 @@ export default function ReleaseWizard({ actorRef, artistWallet, onComplete }: Re
     updateCollaborator,
     removeCollaborator,
     togglePricingModel,
-    publish,
+    saveDraft,
   } = wizard;
 
   const stepLabels = [
@@ -61,12 +63,35 @@ export default function ReleaseWizard({ actorRef, artistWallet, onComplete }: Re
     t.step5Title,
   ];
 
-  if (state.publishedId) {
+  if (profileLoading) {
+    return (
+      <div className="max-w-3xl mx-auto py-12 text-center text-sm text-foreground/55">
+        {t.loadingProfile}
+      </div>
+    );
+  }
+
+  if (!artistProfileId) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4 rounded-2xl border border-border px-6 py-8 text-center">
+        <p className="text-sm text-foreground/70">{t.needProfile}</p>
+        <Link
+          href="/dashboard/profile"
+          className="inline-block rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-background hover:bg-accent-hover"
+        >
+          {t.goProfile}
+        </Link>
+      </div>
+    );
+  }
+
+  if (state.draftStatus === "saved" && state.draftId && state.step === 5) {
     return (
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-6 py-8 text-center">
-          <p className="text-lg font-semibold text-emerald-400">{t.publishSuccess}</p>
-          <p className="mt-2 text-sm text-foreground/60">{t.publishSuccessDesc}</p>
+          <p className="text-lg font-semibold text-emerald-400">{t.draftSaved}</p>
+          <p className="mt-2 text-sm text-foreground/60">{t.draftSavedDesc}</p>
+          <p className="mt-2 text-xs text-foreground/45">{t.publishUnavailableHint}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               href="/dashboard/music"
@@ -151,7 +176,7 @@ export default function ReleaseWizard({ actorRef, artistWallet, onComplete }: Re
               isPublishing={state.isPublishing}
               publishError={state.publishError}
               publishedId={state.publishedId}
-              onPublish={() => void publish()}
+              onSaveDraft={() => void saveDraft()}
             />
           )}
 
@@ -176,7 +201,7 @@ export default function ReleaseWizard({ actorRef, artistWallet, onComplete }: Re
                 {t.next}
               </button>
             </div>
-          ) : state.step === 5 && !state.publishedId ? (
+          ) : state.step === 5 ? (
             <div className="mt-6">
               <button
                 type="button"

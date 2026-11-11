@@ -60,23 +60,40 @@ export default function StudioSalesPage() {
     async function loadFanSupports() {
       setLoading(true);
       try {
-        const [entRes, relRes, profileRes] = await Promise.all([
+        const [entRes, profileRes] = await Promise.all([
           fetch("/api/economics/entitlements", { credentials: "include" }),
-          fetch("/api/releases", { credentials: "include" }),
           fetch("/api/artist/profile", { credentials: "include" }),
         ]);
         const entJson = await entRes.json().catch(() => ({}));
-        const relJson = await relRes.json().catch(() => ({}));
         const profileJson = await profileRes.json().catch(() => ({}));
+        const profileId =
+          typeof profileJson?.id === "string" ? profileJson.id.trim() : "";
 
-        const releases = Array.isArray(relJson.value) ? relJson.value : [];
-        const titleById = new Map<string, string>();
-        const ownerNameByRelease = new Map<string, string>();
-        for (const row of releases as {
+        // Sales only considers PUBLISHED catalog — never DRAFT commerce.
+        let releases: {
           id: string;
           title?: string;
-          participations?: { actorRef?: string | null; displayName?: string; revenueSharePercent?: number }[];
-        }[]) {
+          status?: string;
+          participations?: {
+            actorRef?: string | null;
+            displayName?: string;
+            revenueSharePercent?: number;
+          }[];
+        }[] = [];
+        if (profileId) {
+          const relRes = await fetch(
+            `/api/releases?artistProfileId=${encodeURIComponent(profileId)}`,
+            { credentials: "include" }
+          );
+          const relJson = await relRes.json().catch(() => ({}));
+          const all = Array.isArray(relJson.value) ? relJson.value : [];
+          releases = all.filter(
+            (row: { status?: string }) => row.status === "PUBLISHED"
+          );
+        }
+        const titleById = new Map<string, string>();
+        const ownerNameByRelease = new Map<string, string>();
+        for (const row of releases) {
           titleById.set(row.id, row.title ?? row.id);
           const owner = (row.participations ?? []).find(
             (p) => p.actorRef === actorRef || (p.revenueSharePercent ?? 0) >= 100

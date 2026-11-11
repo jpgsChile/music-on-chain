@@ -101,6 +101,9 @@ export function ReleaseFanPreview({ state, artistName, t }: Props) {
                     </span>
                   ) : null}
                 </p>
+                {!track.previewMediaAssetId ? (
+                  <p className="text-[11px] text-foreground/40">{t.previewPending}</p>
+                ) : null}
               </div>
               <span className="font-mono text-xs text-foreground/45">
                 {formatDuration(track.durationSec)}
@@ -116,8 +119,8 @@ export function ReleaseFanPreview({ state, artistName, t }: Props) {
         ) : null}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <span className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-background">
-            {t.buyCta} · {state.priceUsdc} USDC
+          <span className="rounded-full border border-border px-4 py-2 text-sm text-foreground/60">
+            {t.draftBadge}
           </span>
           <span className="rounded-full border border-border px-3 py-2 text-xs text-foreground/50">
             {t.networkBase}
@@ -132,7 +135,7 @@ interface ReviewProps extends Props {
   isPublishing: boolean;
   publishError: string | null;
   publishedId: string | null;
-  onPublish: () => void;
+  onSaveDraft: () => void;
 }
 
 export default function StepReview({
@@ -142,8 +145,10 @@ export default function StepReview({
   isPublishing,
   publishError,
   publishedId,
-  onPublish,
+  onSaveDraft,
 }: ReviewProps) {
+  const incompletePreview = state.tracks.some((tr) => !tr.previewMediaAssetId);
+
   return (
     <div className="space-y-6">
       <div>
@@ -185,24 +190,39 @@ export default function StepReview({
 
       <ReleaseFanPreview state={state} artistName={artistName} t={t} />
 
+      {incompletePreview ? (
+        <p className="text-sm text-foreground/55">{t.incompleteDraftHint}</p>
+      ) : null}
+
       {publishError ? (
         <p className="text-sm text-red-400">{publishError}</p>
       ) : null}
 
-      {publishedId ? (
+      {publishedId || state.draftStatus === "saved" ? (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-400">
-          {t.publishSuccess}
+          {t.draftSaved}
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onPublish}
-          disabled={isPublishing}
-          className="w-full sm:w-auto rounded-xl bg-accent px-8 py-3 text-sm font-semibold text-background hover:bg-accent-hover disabled:opacity-50 transition-colors"
-        >
-          {isPublishing ? t.publishing : t.publish}
-        </button>
-      )}
+      ) : null}
+
+      <button
+        type="button"
+        onClick={onSaveDraft}
+        disabled={isPublishing}
+        className="w-full sm:w-auto rounded-xl bg-accent px-8 py-3 text-sm font-semibold text-background hover:bg-accent-hover disabled:opacity-50 transition-colors"
+      >
+        {isPublishing ? t.savingDraft : t.saveDraft}
+      </button>
+
+      <button
+        type="button"
+        disabled
+        title={t.publishUnavailableHint}
+        className="ml-0 sm:ml-3 mt-3 sm:mt-0 w-full sm:w-auto rounded-xl border border-border px-8 py-3 text-sm font-medium text-foreground/40 cursor-not-allowed"
+      >
+        {t.publish}
+      </button>
+      <p className="text-xs text-foreground/45">{t.publishUnavailableHint}</p>
+      <p className="text-xs text-foreground/40">{t.mintDisabledHint}</p>
     </div>
   );
 }

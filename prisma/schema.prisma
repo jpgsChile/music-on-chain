@@ -29,6 +29,8 @@ model ArtistProfile {
   attestationChainId    Int?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+  mediaAssets           MediaAsset[]
+  releases              MusicRelease[]
 }
 
 /// MOC Actor (ADR-011 ActorId). Opaque ActorRef; not a wallet and not a Privy subject.
@@ -39,6 +41,44 @@ model Actor {
   wallets       ActorWallet[]
   artistProfile ArtistProfile?
   releases      MusicRelease[]
+  mediaAssets   MediaAsset[]
+}
+
+/// Durable private media object (D6-G2). Bytes live in object storage; this row is the authority.
+model MediaAsset {
+  id                 String         @id @default(cuid())
+  artistProfileId    String
+  artistProfile      ArtistProfile  @relation(fields: [artistProfileId], references: [id])
+  createdByActorRef  String
+  createdByActor     Actor          @relation(fields: [createdByActorRef], references: [actorRef])
+  storageProvider    String         @default("R2")
+  storageKey         String
+  mediaKind          String
+  contentType        String
+  sizeBytes          BigInt
+  /// Client-declared at intent; not proof of integrity.
+  declaredSha256     String
+  /// Server-verified SHA-256 of stored bytes. Null until READY.
+  verifiedSha256     String?
+  uploadStatus       String         @default("PENDING")
+  version            Int            @default(1)
+  supersedesAssetId  String?
+  supersedesAsset    MediaAsset?    @relation("MediaAssetSupersedes", fields: [supersedesAssetId], references: [id])
+  supersededBy       MediaAsset[]   @relation("MediaAssetSupersedes")
+  /// Idempotency key scoped to profile+actor for intent creation.
+  idempotencyKey     String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  coverForReleases   MusicRelease[] @relation("ReleaseCoverMedia")
+  masterForTracks    MusicTrack[]   @relation("TrackMasterMedia")
+  previewForTracks   MusicTrack[]   @relation("TrackPreviewMedia")
+
+  @@unique([storageProvider, storageKey])
+  @@unique([artistProfileId, createdByActorRef, idempotencyKey])
+  @@index([artistProfileId, uploadStatus])
+  @@index([createdByActorRef])
 }
 
 /// Wallet as a capability of an Actor. Not AuthSubject and not ActorRef.
@@ -80,47 +120,75 @@ model MusicalWork {
 }
 
 /// Commercial publication that materializes a Work. Not the Work itself.
+/// D6-G4-B1: default status DRAFT (additive). Existing PUBLISHED rows unchanged by migration.
+/// Explicit writers may still set PUBLISHED — see releaseRepository residual risk until B2.
 model MusicRelease {
-  id             String          @id @default(cuid())
-  workId         String
-  work           MusicalWork     @relation(fields: [workId], references: [id])
-  actorRef       String
-  actor          Actor           @relation(fields: [actorRef], references: [actorRef])
-  title          String
-  releaseType    String
-  language       String
-  primaryGenre   String
-  secondaryGenre String          @default("")
-  description    String          @default("")
-  coverUrl       String?
-  status         String          @default("PUBLISHED")
-  soloCreator    Boolean         @default(true)
-  pricingModels  String          @default("[]")
-  priceUsdc      Float           @default(0)
-  network        String          @default("base")
-  currency       String          @default("USDC")
-  tokenId        String?
-  publishedAt    DateTime?
-  createdAt      DateTime        @default(now())
-  tracks         MusicTrack[]
-  participations Participation[]
+  id                    String          @id @default(cuid())
+  workId                String
+  work                  MusicalWork     @relation(fields: [workId], references: [id])
+  actorRef              String
+  actor                 Actor           @relation(fields: [actorRef], references: [actorRef])
+  /// Nullable until unambiguous Actor↔ArtistProfile backfill (D-G4-06).
+  artistProfileId       String?
+  artistProfile         ArtistProfile?  @relation(fields: [artistProfileId], references: [id], onDelete: Restrict)
+  title                 String
+  releaseType           String
+  language              String
+  primaryGenre          String
+  secondaryGenre        String          @default("")
+  description           String          @default("")
+  coverUrl              String?
+  coverMediaAssetId     String?
+  coverMediaAsset       MediaAsset?     @relation("ReleaseCoverMedia", fields: [coverMediaAssetId], references: [id], onDelete: Restrict)
+  status                String          @default("DRAFT")
+  soloCreator           Boolean         @default(true)
+  pricingModels         String          @default("[]")
+  priceUsdc             Float           @default(0)
+  network               String          @default("base")
+  currency              String          @default("USDC")
+  tokenId               String?
+  publishedAt           DateTime?
+  /// Catalog version; PUBLISHED rows are immutable — edits create a new version (D-G4-05).
+  version               Int             @default(1)
+  /// At most one direct successor. PostgreSQL unique allows many NULLs.
+  supersedesReleaseId   String?         @unique
+  supersedesRelease     MusicRelease?   @relation("ReleaseSupersedes", fields: [supersedesReleaseId], references: [id], onDelete: Restrict)
+  supersededBy          MusicRelease[]  @relation("ReleaseSupersedes")
+  /// Idempotency for DRAFT create; scoped to actorRef. Null rows unconstrained (PG NULLS DISTINCT).
+  draftIdempotencyKey   String?
+  /// Idempotency for publish transition; scoped to actorRef.
+  publishIdempotencyKey String?
+  createdAt             DateTime        @default(now())
+  tracks                MusicTrack[]
+  participations        Participation[]
 
+  @@unique([actorRef, draftIdempotencyKey])
+  @@unique([actorRef, publishIdempotencyKey])
   @@index([actorRef])
   @@index([workId])
+  @@index([artistProfileId])
+  @@index([status])
 }
 
 /// Recording that belongs to a Release (and therefore to a Work).
 model MusicTrack {
-  id          String       @id @default(cuid())
-  releaseId   String
-  release     MusicRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  title       String
-  version     String       @default("")
-  durationSec Int?
-  explicit    Boolean      @default(false)
-  lyrics      String       @default("")
-  previewUrl  String?
-  position    Int          @default(0)
+  id                   String       @id @default(cuid())
+  releaseId            String
+  release              MusicRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  title                String
+  version              String       @default("")
+  durationSec          Int?
+  explicit             Boolean      @default(false)
+  lyrics               String       @default("")
+  previewUrl           String?
+  position             Int          @default(0)
+  masterMediaAssetId   String?
+  masterMediaAsset     MediaAsset?  @relation("TrackMasterMedia", fields: [masterMediaAssetId], references: [id], onDelete: Restrict)
+  previewMediaAssetId  String?
+  previewMediaAsset    MediaAsset?  @relation("TrackPreviewMedia", fields: [previewMediaAssetId], references: [id], onDelete: Restrict)
+
+  @@index([masterMediaAssetId])
+  @@index([previewMediaAssetId])
 }
 
 /// Participation in a Release/Work. Identity is actorRef (or pending invite). Not a wallet.
@@ -133,11 +201,43 @@ model Participation {
   actorRef            String?
   role                String
   revenueSharePercent Float
+  /// Additive integer basis points (D-G4-04). Null until exact Float→bps backfill or new writes.
+  revenueShareBps     Int?
   createdAt           DateTime     @default(now())
   invite              ParticipationInvite?
+  consentRecords      ParticipationConsentRecord[]
 
+  @@unique([releaseId, actorRef])
   @@index([releaseId])
   @@index([actorRef])
+}
+
+/// Durable economic-participation consent evidence for publish (D-G4-03).
+/// Server computes payloadHash; client hashes are never authoritative.
+/// Distinct from RightsConsent (claim lattice) and from invite token rows.
+model ParticipationConsentRecord {
+  id               String        @id @default(cuid())
+  participationId  String
+  participation    Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  releaseId        String
+  releaseVersion   Int
+  actorRef         String
+  payloadHash      String
+  consentVersion   String
+  consentPurpose   String
+  /// Server-defined statement id (e.g. owner self declaration). Not client proof.
+  statementId      String
+  /// OWNER_SELF | INVITE_ACCEPT
+  source           String
+  acceptedAt       DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([participationId, actorRef, payloadHash])
+  @@index([releaseId])
+  @@index([actorRef])
+  @@index([participationId])
 }
 
 /// Opaque invite for a pending Participation. Token stored hashed. Not Actor identity.

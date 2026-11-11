@@ -144,7 +144,7 @@ function executionLabel(copy: LedgerCopy, row: EntitlementWire): string {
 }
 
 export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
-  const { actorRef } = useStudioIdentity();
+  const { actorRef, walletAddress } = useStudioIdentity();
   const [rows, setRows] = useState<EntitlementWire[]>([]);
   const [revenues, setRevenues] = useState<RevenueWire[]>([]);
   const [catalog, setCatalog] = useState<CatalogRelease[]>([]);
@@ -157,13 +157,30 @@ export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
   const ownedCount = catalog.filter((row) => row.catalogRole === "owner").length;
 
   const refresh = useCallback(async () => {
-    const [releasesRes, partsRes] = await Promise.all([
-      fetch("/api/releases", { credentials: "include" }),
-      fetch("/api/participations", { credentials: "include" }),
+    const profileRes = await fetch("/api/artist/profile", {
+      credentials: "include",
+      headers: walletAddress ? { "x-artist-wallet": walletAddress } : {},
+    });
+    const profileJson = await profileRes.json().catch(() => ({}));
+    const artistProfileId =
+      typeof profileJson?.id === "string" ? profileJson.id.trim() : "";
+
+    const [releasesData, partsRes] = await Promise.all([
+      artistProfileId
+        ? fetch(
+            `/api/releases?artistProfileId=${encodeURIComponent(artistProfileId)}`,
+            { credentials: "include" }
+          ).then((r) => r.json().catch(() => ({})))
+        : Promise.resolve({ value: [] }),
+      fetch("/api/participations", { credentials: "include" }).then((r) =>
+        r.json().catch(() => ({}))
+      ),
     ]);
-    const releasesData = await releasesRes.json().catch(() => ({}));
-    const partsData = await partsRes.json().catch(() => ({}));
-    const owned = Array.isArray(releasesData.value) ? releasesData.value : [];
+    const partsData = partsRes;
+    // Ledger catalog: PUBLISHED only — DRAFT never drives economics simulation.
+    const owned = (Array.isArray(releasesData.value) ? releasesData.value : []).filter(
+      (row: { status?: string }) => row.status === "PUBLISHED"
+    );
     const parts = Array.isArray(partsData.value) ? partsData.value : [];
     const byId = new Map<string, CatalogRelease>();
     for (const row of owned) {
@@ -209,7 +226,7 @@ export default function EconomicLedger({ copy }: { copy: LedgerCopy }) {
       if (current && next.some((row) => row.id === current)) return current;
       return "";
     });
-  }, [actorRef]);
+  }, [actorRef, walletAddress]);
 
   const refreshLedger = useCallback(async (releaseId: string) => {
     if (!releaseId) {
