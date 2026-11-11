@@ -76,6 +76,7 @@ describe("sovereignty integrity", { timeout: 30_000 }, () => {
         role: "performer",
         revenueSharePercent: 20,
         releaseId: "r",
+        releaseVersion: 1,
       })
     );
     const right = participationConsentHash(
@@ -85,6 +86,7 @@ describe("sovereignty integrity", { timeout: 30_000 }, () => {
         role: "performer",
         revenueSharePercent: 20,
         releaseId: "r",
+        releaseVersion: 1,
       })
     );
     const otherActor = participationConsentHash(
@@ -94,6 +96,7 @@ describe("sovereignty integrity", { timeout: 30_000 }, () => {
         role: "performer",
         revenueSharePercent: 20,
         releaseId: "r",
+        releaseVersion: 1,
       })
     );
     const otherBps = participationConsentHash(
@@ -103,6 +106,7 @@ describe("sovereignty integrity", { timeout: 30_000 }, () => {
         role: "performer",
         revenueSharePercent: 30,
         releaseId: "r",
+        releaseVersion: 1,
       })
     );
     expect(left).toBe(right);
@@ -132,7 +136,7 @@ describe("sovereignty integrity", { timeout: 30_000 }, () => {
     expect(invite?.consentPayloadHash).toBe(
       (fulfilled[0] as PromiseFulfilledResult<{ consentPayloadHash: string }>).value.consentPayloadHash
     );
-    expect(invite?.consentVersion).toBe("1");
+    expect(invite?.consentVersion).toBe("2");
   });
 
   it("accepts the same actor twice concurrently as one hash", async () => {

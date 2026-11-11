@@ -63,6 +63,10 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
     const owner = await bindPrivy(client, ownerSubject);
     const carlos = await bindPrivy(client, carlosSubject);
     const pablo = await bindPrivy(client, pabloSubject);
+    // G4-B3: GET /api/releases requires ArtistProfile ownership scope.
+    await client.artistProfile.create({
+      data: { id: "profile-surface-owner", actorRef: owner, artisticName: "Cleaver" },
+    });
     const release = await persistMusicRelease({
       actorRef: owner,
       primaryDisplayName: "Cleaver",
@@ -149,8 +153,13 @@ describe("Real economic Studio surface", { timeout: 20_000 }, () => {
       "Pablo Guzman:20",
     ]);
 
-    const catalog = await getReleases(new NextRequest("http://localhost/api/releases", { headers: { cookie: ownerCookie } }));
+    const catalog = await getReleases(
+      new NextRequest("http://localhost/api/releases?artistProfileId=profile-surface-owner", {
+        headers: { cookie: ownerCookie },
+      })
+    );
     const catalogJson = await catalog.json();
+    expect(catalog.status).toBe(200);
     expect(JSON.stringify(catalogJson)).not.toContain("Maya Ruiz");
 
     const asOwner = await getEntitlements(

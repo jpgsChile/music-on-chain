@@ -168,9 +168,17 @@ describe("operational readiness before a public testnet purchase", () => {
     expect(manifest.liveSubmissionPermitted).toBe(false);
     expect(classifyDatabaseTarget("postgresql://moc@db.supabase.co:5432/postgres")).toBe("SHARED_SUPABASE_BLOCKED");
     const migrations = readMigrationReadiness();
-    expect(migrations.pilotCheckoutIsLast).toBe(true);
+    expect(migrations.pilotCheckoutPresent).toBe(true);
+    expect(migrations.requiredMigrationsPresent).toBe(true);
+    expect(migrations.order).toContain("20261105221500_g4_b8a_successor_unique");
+    const checkoutAt = migrations.order.indexOf("20261029190000_pilot_checkout_order");
+    const successorAt = migrations.order.indexOf("20261105221500_g4_b8a_successor_unique");
+    expect(successorAt).toBeGreaterThan(checkoutAt);
+    expect(migrations.pilotCheckoutIsLast).toBe(false);
     expect(migrations.downSqlPresent).toBe(true);
     expect(migrations.migrationWritesEconomicRevenue).toBe(false);
+    expect(migrations.postCheckoutWritesEconomicRevenue).toBe(false);
+    expect(migrations.postCheckoutInsertsCheckoutOrder).toBe(false);
     expect(migrations.sharedApplyPermitted).toBe(false);
     const response = GET();
     expect(response.status).toBe(403);

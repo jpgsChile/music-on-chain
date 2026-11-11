@@ -67,7 +67,9 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     expect(owner).not.toBe(carlosSubject);
     expect(carlos).not.toBe(carlosSubject);
     await attachWalletToActor(carlos, "0x1111111111111111111111111111111111111111");
-    await upsertProfile(null, { artisticName: "Cleaver" }, owner);
+    const ownerProfile = await upsertProfile(null, { artisticName: "Cleaver" }, owner);
+    const carlosProfile = await upsertProfile(null, { artisticName: "Carlos Band" }, carlos);
+    const strangerProfile = await upsertProfile(null, { artisticName: "Stranger Band" }, stranger);
 
     const release = await persistMusicRelease({
       actorRef: owner,
@@ -116,7 +118,11 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     );
     expect(ownerRevenue.status).toBe(200);
 
-    const ownerReleases = await getReleases(new NextRequest("http://localhost/api/releases", { headers: { cookie: ownerCookie } }));
+    const ownerReleases = await getReleases(
+      new NextRequest(`http://localhost/api/releases?artistProfileId=${ownerProfile.id}`, {
+        headers: { cookie: ownerCookie },
+      })
+    );
     expect((await ownerReleases.json()).value.some((row: { title: string }) => row.title === "Vengeance")).toBe(true);
 
     const ownerLedger = await getEntitlements(
@@ -128,7 +134,11 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     expect(ownerJson.value.filter((row: { source: { kind: string } }) => row.source.kind !== "protocol")).toHaveLength(2);
     expect(ownerJson.value.filter((row: { source: { kind: string } }) => row.source.kind === "protocol")).toHaveLength(1);
 
-    const carlosReleases = await getReleases(new NextRequest("http://localhost/api/releases", { headers: { cookie: carlosCookie } }));
+    const carlosReleases = await getReleases(
+      new NextRequest(`http://localhost/api/releases?artistProfileId=${carlosProfile.id}`, {
+        headers: { cookie: carlosCookie },
+      })
+    );
     expect((await carlosReleases.json()).value).toHaveLength(0);
 
     const carlosParts = await getParticipations(new NextRequest("http://localhost/api/participations", { headers: { cookie: carlosCookie } }));
@@ -258,7 +268,11 @@ describe("Actor economic visibility for owner vs beneficiary", { timeout: 25_000
     expect(ownerReleaseIds.filter((id) => id === release.id)).toHaveLength(1);
 
     const strangerParts = await getParticipations(new NextRequest("http://localhost/api/participations", { headers: { cookie: strangerCookie } }));
-    const strangerReleases = await getReleases(new NextRequest("http://localhost/api/releases", { headers: { cookie: strangerCookie } }));
+    const strangerReleases = await getReleases(
+      new NextRequest(`http://localhost/api/releases?artistProfileId=${strangerProfile.id}`, {
+        headers: { cookie: strangerCookie },
+      })
+    );
     expect((await strangerParts.json()).value).toHaveLength(0);
     expect((await strangerReleases.json()).value).toHaveLength(0);
 

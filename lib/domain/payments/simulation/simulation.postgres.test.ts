@@ -76,13 +76,21 @@ describe("simulated purchase vertical on ephemeral PostgreSQL", () => {
       process.env[key] = ENV[key];
     }
     prior = globalPrisma.prisma;
+    previousEnv.set("DATABASE_URL", process.env.DATABASE_URL);
+    previousEnv.set("MOC_P3_POSTGRES_URL", process.env.MOC_P3_POSTGRES_URL);
+    delete process.env.MOC_P3_POSTGRES_URL;
     await acquireEphemeralPostgres();
     await ensureP3Schema();
     const markedUrl = simulationDatabaseUrl(currentEphemeralPostgresUrl());
+    const ephemeralName = new URL(markedUrl).pathname.replace(/^\//, "");
+    if (!/^moc_p[0-9]+$/.test(ephemeralName)) {
+      throw new Error("SIMULATION_DATABASE_FORBIDDEN");
+    }
     previousEnv.set("MOC_PAY_SIMULATION_DB_NAME", process.env.MOC_PAY_SIMULATION_DB_NAME);
     previousEnv.set("MOC_PAY_SIMULATION_DATABASE_URL", process.env.MOC_PAY_SIMULATION_DATABASE_URL);
-    process.env.MOC_PAY_SIMULATION_DB_NAME = new URL(markedUrl).pathname.replace(/^\//, "");
+    process.env.MOC_PAY_SIMULATION_DB_NAME = ephemeralName;
     process.env.MOC_PAY_SIMULATION_DATABASE_URL = markedUrl;
+    process.env.DATABASE_URL = markedUrl;
     pool = new pg.Pool({ connectionString: markedUrl, max: 4 });
     prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
     installPrismaClient(prisma);

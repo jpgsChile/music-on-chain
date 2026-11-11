@@ -13,6 +13,7 @@ import { canonicalHash, redemptionRevenueId } from "@/lib/domain/fanEconomy/amou
 import { MOC_REDEMPTION_FEE_POLICY_V1, recordRevenue } from "@/lib/domain/economics";
 import { canonicalCommitments } from "@/lib/fan-economy/materialization/service";
 import { readCertifiedHackathonProof } from "@/lib/fan-economy/public-proof/certifiedHackathonProof";
+import { assertLegacyPublishWriterAllowed } from "@/lib/domain/release/legacyPublishWriter";
 import { assertHackathonRcTarget, assertOperatorLabel } from "./target-guard.mjs";
 
 const REDEMPTION_ID = "redeem-b3e4df75-2f1";
@@ -178,6 +179,7 @@ async function certify(prisma: PrismaClient) {
 
 /** Copies the certified operation. Throws before any write when the computed proof does not match. */
 export async function copyCertifiedHackathonProof(prisma: PrismaClient): Promise<"inserted" | "already-present"> {
+  assertLegacyPublishWriterAllowed("copyCertifiedHackathonProof");
   const { assessed, commitments, entitlement } = assessedCopy();
   const existing = await prisma.redemption.findUnique({ where: { id: REDEMPTION_ID } });
   if (existing) {
