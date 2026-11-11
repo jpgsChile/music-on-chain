@@ -6,7 +6,7 @@
 | **Dependencies** | [`_system/STANDARDS.md`](./_system/STANDARDS.md) |
 | **Status** | Active |
 | **Owner** | Documentation Steward |
-| **Last Updated** | 2026-10-29 |
+| **Last Updated** | 2026-11-10 |
 | **Related Documents** | [Standards](./_system/STANDARDS.md) · [Backend Architecture](./backend-architecture/README.md) · [Data Model](./data-model/README.md) · [Sprints](./sprints/README.md) · [C-BIND/1](./C-BIND.md) · [CDR index](./cdr/README.md) · [Governance index](./governance/README.md) · [Integration plan](./integration/MOC-INT-001-PLAN.md) · [Web3 Trust-Native domain](./MOC-WEB3-TRUST-NATIVE-DOMAIN-CONVERGENCE.md) · [Economic & Rights Foundation](./MOC-ECONOMIC-RIGHTS-FOUNDATION.md) · [On-chain execution boundary](./MOC-ONCHAIN-EXECUTION-SETTLEMENT-BOUNDARY.md) · [Base settlement contract](./MOC-BASE-ONCHAIN-SETTLEMENT-CONTRACT.md) · [Base Sepolia deployment](./MOC-BASE-SEPOLIA-CONTROLLED-DEPLOYMENT.md) · [Dev/test environments](./MOC-DEVELOPMENT-TEST-ENVIRONMENT-ARCHITECTURE.md) · [Final Trust-Native validation](./MOC-FINAL-END-TO-END-WEB3-TRUST-NATIVE-ARCHITECTURE-VALIDATION.md) · [Stellar trust-native certification](./MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Persistent economic ledger](./MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Verified Privy session](./MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) · [First real band pilot](./MOC-FIRST-REAL-BAND-PILOT.md) · [Root README](../README.md) · [Packages](../packages/README.md) |
 
 ---
@@ -114,6 +114,48 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [pilot/MOC-PILOT-002B-CHECKOUT-INTEGRATION.md](./pilot/MOC-PILOT-002B-CHECKOUT-INTEGRATION.md) | Checkout remains locked |
 | [pilot/MOC-PILOT-002B-SECURITY-REVIEW.md](./pilot/MOC-PILOT-002B-SECURITY-REVIEW.md) | 002B security findings |
 | [pilot/MOC-PILOT-002B-CTO-DECISION.md](./pilot/MOC-PILOT-002B-CTO-DECISION.md) | Conditional marker and human origin action |
+| [pilot/MOC-PILOT-002C-ARTIST-STUDIO-AUDIT.md](./pilot/MOC-PILOT-002C-ARTIST-STUDIO-AUDIT.md) | Studio functional/technical audit |
+| [pilot/MOC-PILOT-002C-FRONTEND-UX-AUDIT.md](./pilot/MOC-PILOT-002C-FRONTEND-UX-AUDIT.md) | Frontend UX audit |
+| [pilot/MOC-PILOT-002C-MULTICHAIN-UX-ASSESSMENT.md](./pilot/MOC-PILOT-002C-MULTICHAIN-UX-ASSESSMENT.md) | Base / Stellar UX assessment |
+| [pilot/MOC-PILOT-002C-PRIORITIZED-GAP-REGISTER.md](./pilot/MOC-PILOT-002C-PRIORITIZED-GAP-REGISTER.md) | P0–P3 gap register |
+| [pilot/MOC-PILOT-002C-EXECUTIVE-DECISION.md](./pilot/MOC-PILOT-002C-EXECUTIVE-DECISION.md) | 002C executive decision brief |
+| [pilot/MOC-PILOT-002C-VISUAL-AUDIT-ADDENDUM.md](./pilot/MOC-PILOT-002C-VISUAL-AUDIT-ADDENDUM.md) | Visual UX-001…009 addendum |
+| [pilot/MOC-PILOT-002C-UX001-CONTAINMENT.md](./pilot/MOC-PILOT-002C-UX001-CONTAINMENT.md) | Fail-closed USDC deposit containment |
+| [pilot/MOC-PILOT-002C-GENERIC-ARTIST-STUDIO-DIRECTIVE.md](./pilot/MOC-PILOT-002C-GENERIC-ARTIST-STUDIO-DIRECTIVE.md) | Generic multi-artist Studio design constraints |
+| [pilot/MOC-PILOT-002C-R2-ARCHITECTURE.md](./pilot/MOC-PILOT-002C-R2-ARCHITECTURE.md) | Cloudflare R2 media architecture (D1-B plan) |
+| [pilot/MOC-PILOT-002C-MEDIA-DATA-MODEL.md](./pilot/MOC-PILOT-002C-MEDIA-DATA-MODEL.md) | MediaAsset + DRAFT publish model |
+| [pilot/MOC-PILOT-002C-MEDIA-SECURITY-THREAT-MODEL.md](./pilot/MOC-PILOT-002C-MEDIA-SECURITY-THREAT-MODEL.md) | Media upload/playback threat model |
+| [pilot/MOC-PILOT-002C-R2-FINOPS.md](./pilot/MOC-PILOT-002C-R2-FINOPS.md) | R2 cost scenarios A/B/C |
+| [pilot/MOC-PILOT-002C-D6-IMPLEMENTATION-PLAN.md](./pilot/MOC-PILOT-002C-D6-IMPLEMENTATION-PLAN.md) | Gates G1–G6; G1–G4 ACCEPTED_DEV; G5–G6 not authorized |
+| [pilot/MOC-PILOT-002C-D6-G1-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G1-EVIDENCE.md) | G1 AuthZ + MediaStoragePort evidence |
+| [pilot/MOC-PILOT-002C-D6-G2-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G2-EVIDENCE.md) | **D6_G2_PASS** — R2 DEV + CORS + browser harness |
+| [pilot/MOC-PILOT-002C-D6-G2-R2-DEV-SETUP.md](./pilot/MOC-PILOT-002C-D6-G2-R2-DEV-SETUP.md) | Operator checklist; CORS verified on moc-media-dev |
+| [pilot/MOC-PILOT-002C-D6-G3-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G3-EVIDENCE.md) | **D6_G3_PASS** — controlled PREVIEW playback |
+| [pilot/MOC-PILOT-002C-D6-G4-A-DOMAIN-AUDIT.md](./pilot/MOC-PILOT-002C-D6-G4-A-DOMAIN-AUDIT.md) | **G4-A AUDIT_PASS** — release domain & wizard audit |
+| [pilot/MOC-PILOT-002C-D6-G4-B-IMPLEMENTATION-BRIEF.md](./pilot/MOC-PILOT-002C-D6-G4-B-IMPLEMENTATION-BRIEF.md) | G4-B brief — D-G4-01…07 ACCEPTED; gate ACCEPTED_DEV |
+| [pilot/MOC-PILOT-002C-D6-G4-B1-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B1-EVIDENCE.md) | **D6_G4_B1_PASS** — schema / DRAFT foundation |
+| [pilot/MOC-PILOT-002C-D6-G4-B2-FOUNDATION-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B2-FOUNDATION-EVIDENCE.md) | **D6_G4_B2_FOUNDATION_PASS** — policy services (not public) |
+| [pilot/MOC-PILOT-002C-D6-G4-B3-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B3-EVIDENCE.md) | **D6_G4_B3_DRAFT_API_PASS** — DRAFT-first HTTP cutover |
+| [pilot/MOC-PILOT-002C-D6-G4-B4-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B4-EVIDENCE.md) | **D6_G4_B4_DRAFT_WIZARD_PASS** — Studio wizard DRAFT + media |
+| [pilot/MOC-PILOT-002C-D6-G4-B5-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B5-EVIDENCE.md) | **D6_G4_B5_CONSENT_PASS** — Consent governance (HTTP publish inactive) |
+| [pilot/MOC-PILOT-002C-D6-G4-B6-READINESS-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B6-READINESS-EVIDENCE.md) | **D6_G4_B6_READINESS_PASS** — DEV publish readiness; HTTP inactive |
+| [pilot/MOC-PILOT-002C-D6-G4-B6A-ACTIVATION-CANDIDATE.md](./pilot/MOC-PILOT-002C-D6-G4-B6A-ACTIVATION-CANDIDATE.md) | **D6_G4_B6A_ACTIVATION_READY** — HTTP publish candidate, still inactive |
+| [pilot/MOC-PILOT-002C-D6-G4-B6B-LIVE-HTTP-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B6B-LIVE-HTTP-EVIDENCE.md) | **D6_G4_B6B_LIVE_HTTP_PASS** — temporary DEV HTTP publish, then restored off |
+| [pilot/MOC-PILOT-002C-D6-G4-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-EVIDENCE.md) | B7 **D6_G4_BLOCKED** matrix; gate later ACCEPTED_DEV |
+| [pilot/MOC-PILOT-002C-D6-G4-CTO-ACCEPTANCE.md](./pilot/MOC-PILOT-002C-D6-G4-CTO-ACCEPTANCE.md) | **D6_G4_ACCEPTED_DEV** — human DEV acceptance after B8A |
+| [pilot/MOC-PILOT-002C-D6-G4-B8-REMEDIATION-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B8-REMEDIATION-EVIDENCE.md) | **D6_G4_B8_REMEDIATION_PASS** — successor DRAFT; gate accepted later |
+| [pilot/MOC-PILOT-002C-D6-G4-B8A-DB-INTEGRITY-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G4-B8A-DB-INTEGRITY-EVIDENCE.md) | **D6_G4_B8A_DB_INTEGRITY_PASS** — one direct successor in PostgreSQL |
+| [pilot/MOC-PILOT-002C-D6-G5-TECHNICAL-SCOPE.md](./pilot/MOC-PILOT-002C-D6-G5-TECHNICAL-SCOPE.md) | **G5 DESIGN_APPROVED** — scope; implementation not authorized |
+| [pilot/MOC-PILOT-002C-D6-G5-TEST-MATRIX.md](./pilot/MOC-PILOT-002C-D6-G5-TEST-MATRIX.md) | **G5 DESIGN_APPROVED** — cases G5-01…30; G5-20 DEFERRED_BY_CTO |
+| [pilot/MOC-PILOT-002C-D6-G5-INCREMENTAL-IMPLEMENTATION-PLAN.md](./pilot/MOC-PILOT-002C-D6-G5-INCREMENTAL-IMPLEMENTATION-PLAN.md) | **G5 DESIGN_APPROVED** — gates A–D; G5-A technical PASS; B–D not authorized |
+| [pilot/MOC-PILOT-002C-D6-G5-A-HARNESS-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-A-HARNESS-EVIDENCE.md) | **D6_G5_A_HARNESS_PASS** — dual Chrome contexts; G5-01…04 |
+| [pilot/MOC-PILOT-002C-D6-G5-A1-AUTHZ-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-A1-AUTHZ-EVIDENCE.md) | **D6_G5_A1_AUTHZ_PASS** — real GET /api/releases AuthZ via Chrome |
+| [pilot/MOC-PILOT-002C-D6-G5-B1-B3-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B1-B3-EVIDENCE.md) | **D6_G5_B1_B3_PARTIAL** — dual onboarding+DRAFT; G5-14 was GAP (historical) |
+| [pilot/MOC-PILOT-002C-D6-G5-B3A-CLIENT-AUTHORITY-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B3A-CLIENT-AUTHORITY-EVIDENCE.md) | **D6_G5_B3A_TECHNICAL_PASS** — CLIENT_AUTHORITY; **G5-14 = PASS** |
+| [pilot/MOC-PILOT-002C-D6-G5-B2-PRIVATE-MEDIA-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B2-PRIVATE-MEDIA-EVIDENCE.md) | **D6_G5_B2_TECHNICAL_PASS** — dual READY media; G5-06…09 |
+| [pilot/MOC-PILOT-002C-D6-G5-B4A1-SECURE-ADAPTER-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B4A1-SECURE-ADAPTER-EVIDENCE.md) | **D6_G5_B4A1_TECHNICAL_PASS** — synthetic Studio harness adapter |
+| [pilot/MOC-PILOT-002C-D6-G5-B4-STUDIO-ISOLATION-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B4-STUDIO-ISOLATION-EVIDENCE.md) | **D6_G5_B4_G5_13_TECHNICAL_PASS** — dual Studio catalog isolation |
+| [pilot/MOC-PILOT-002C-D6-G5-B4-STUDIO-ISOLATION-EVIDENCE.md](./pilot/MOC-PILOT-002C-D6-G5-B4-STUDIO-ISOLATION-EVIDENCE.md) | **D6_G5_B4_G5_13_TECHNICAL_PASS** — dual Studio catalog isolation |
 | [pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md](./pilot/MOC-PILOT-001-CURRENT-STATE-AUDIT.md) | Capability inventory |
 | [pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md](./pilot/MOC-PILOT-001-E2E-GAP-MATRIX.md) | Journey and P0/P1/P2 gaps |
 | [pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md](./pilot/MOC-PILOT-001-BASE-SEPOLIA-CONFIGURATION.md) | Fail-closed chain manifest |
