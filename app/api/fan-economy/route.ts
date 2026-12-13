@@ -26,7 +26,6 @@ import { getPrisma } from "@/lib/db";
 import {
   ensureInstawardsDemoWallet,
   instawardsDemoConfig,
-  joinInstawardsDemoMission,
   readInstawardsDemo,
   requestInstawardsDemoClaim,
 } from "@/lib/fan-economy/instawardsDemo";
@@ -38,6 +37,7 @@ import {
   syncStellarProviderAssociation,
   verifyStellarWalletOwnership,
 } from "@/lib/fan-economy/stellar/wallet";
+import { listStellarPayouts, reserveStellarPayout } from "@/lib/fan-economy/stellar/payout";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
@@ -91,7 +91,10 @@ export async function GET(request: NextRequest) {
     // getReward, and calling it here blanks the desk before any support.
     const prisma = getPrisma();
     const desk = await fanDesk(session.actorRef, prisma, null);
-    const stellar = await readStellarFanView(session.actorRef, prisma, accountReaderFromEnv());
+    const stellar = {
+      ...(await readStellarFanView(session.actorRef, prisma, accountReaderFromEnv())),
+      payouts: await listStellarPayouts(session.actorRef, prisma),
+    };
     const demo = instawardsDemoConfig() ? await readInstawardsDemo(session.actorRef) : null;
     return NextResponse.json({ ok: true, ...desk, stellar, ...(demo ? { demo } : {}) });
   } catch (error) {
@@ -169,12 +172,31 @@ export async function POST(request: NextRequest) {
             assignmentMode: body.assignmentMode === "policy-assign" ? "policy-assign" : "fan-accept",
           }),
         });
-      case "acceptMission":
+      case "acceptMission": {
+        const missionId = String(body.missionId ?? "");
+        try {
+          return NextResponse.json({
+            ok: true,
+            value: await acceptMission({ fanActorRef: actorRef, missionId }, prisma),
+          });
+        } catch (error) {
+          if (!isFanEconomyError(error) || error.code !== "ASSIGNMENT_EXISTS") throw error;
+          const assignment = await prisma.missionAssignment.findUnique({
+            where: { fanActorRef_missionId: { fanActorRef: actorRef, missionId } },
+          });
+          if (!assignment) throw error;
+          return NextResponse.json({ ok: true, value: assignment });
+        }
+      }
+      case "reserveStellarPayout":
         return NextResponse.json({
           ok: true,
-          value: demo
-            ? await joinInstawardsDemoMission(actorRef, String(body.missionId ?? ""), prisma)
-            : await acceptMission({ fanActorRef: actorRef, missionId: String(body.missionId ?? "") }),
+          value: await reserveStellarPayout({
+            actorRef,
+            rewardEntitlementId: String(body.rewardEntitlementId ?? ""),
+            units: BigInt(String(body.units ?? "")),
+            idempotencyKey: String(body.idempotencyKey ?? ""),
+          }, prisma),
         });
       case "submitEvidence":
         return NextResponse.json({

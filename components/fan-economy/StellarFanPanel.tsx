@@ -6,6 +6,14 @@ import { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/extended-c
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 
+export type StellarPayoutView = {
+  id: string;
+  rewardEntitlementId: string;
+  units: string;
+  reservationState: string;
+  executionStatus: string;
+};
+
 export type StellarFanState = {
   publicAddress: string | null;
   ownershipStatus: string;
@@ -14,6 +22,7 @@ export type StellarFanState = {
   trustlineStatus: string;
   xlmReserveStatus: string;
   delegatedSigning: "DISABLED";
+  payouts?: StellarPayoutView[];
 };
 
 type LinkedAccount = { type?: string; chainType?: string; address?: string };

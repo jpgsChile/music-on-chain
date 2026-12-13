@@ -11,14 +11,21 @@ export function remainingUnits(input: {
   authorizedUnits: bigint;
   consumedUnits: bigint;
   releasedUnits: bigint;
+  reservedUnits?: bigint;
 }): bigint {
-  if (input.authorizedUnits < 0n || input.consumedUnits < 0n || input.releasedUnits < 0n) {
+  const reservedUnits = input.reservedUnits ?? 0n;
+  if (
+    input.authorizedUnits < 0n ||
+    input.consumedUnits < 0n ||
+    input.releasedUnits < 0n ||
+    reservedUnits < 0n
+  ) {
     throw new FanEconomyError("NEGATIVE_AMOUNT");
   }
-  if (input.consumedUnits + input.releasedUnits > input.authorizedUnits) {
+  if (input.consumedUnits + input.releasedUnits + reservedUnits > input.authorizedUnits) {
     throw new FanEconomyError("NEGATIVE_AMOUNT");
   }
-  return input.authorizedUnits - input.consumedUnits - input.releasedUnits;
+  return input.authorizedUnits - input.consumedUnits - input.releasedUnits - reservedUnits;
 }
 
 export function standingUnits(

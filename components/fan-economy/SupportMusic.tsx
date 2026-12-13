@@ -2,7 +2,6 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
-import { INSTAWARDS_DEMO_CLAIM_UNITS } from "@/lib/fan-economy/instawardsDemoConstants";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import {
   beginSupportIntent,
@@ -15,14 +14,12 @@ import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
-import StellarFanPanel, { type StellarFanState } from "@/components/fan-economy/StellarFanPanel";
+import StellarFanPanel, { type StellarFanState, type StellarPayoutView } from "@/components/fan-economy/StellarFanPanel";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
 import { releaseCoverSrc } from "@/lib/release/coverUrl";
 import StellarProofCard from "@/components/fan-economy/StellarProofCard";
 
 type Money = { units: string; scale: number; asset: string };
-type Reward = NonNullable<FanView["assignments"][number]["reward"]>;
-type DemoClaim = NonNullable<FanView["demo"]>["claims"][number];
 
 type Participant = { name: string | null; shareBps: number };
 
@@ -86,31 +83,37 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
-function DemoClaimAction({ reward, claim, busy, onRequest }: {
-  reward: Reward;
-  claim?: DemoClaim;
+function PayoutReserve({
+  rewardId,
+  remaining,
+  payouts,
+  busy,
+  onReserve,
+}: {
+  rewardId: string;
+  remaining: string;
+  payouts: StellarPayoutView[];
   busy: boolean;
-  onRequest: (rewardEntitlementId: string) => void;
+  onReserve: () => void;
 }) {
-  const copy = getTranslations(useLocale()).studio.fanEconomy.instawardsDemo;
-  if (claim) {
+  const copy = getTranslations(useLocale()).studio.fanEconomy.stellar;
+  const payout = payouts.find((item) => item.rewardEntitlementId === rewardId);
+  if (payout) {
     return (
       <p className="mt-3 text-sm font-medium text-foreground" role="status">
-        {copy.claimPending} · {dollars(claim.amountMinor, 6)}
+        {copy.payoutReserved} · {copy.executionNotSubmitted}
       </p>
     );
   }
-  if (reward.asset !== "USDC" || reward.scale !== 6 || BigInt(reward.remaining.units) < INSTAWARDS_DEMO_CLAIM_UNITS) {
-    return null;
-  }
+  if (remaining === "0") return null;
   return (
     <button
       type="button"
       className="mt-3 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
       disabled={busy}
-      onClick={() => onRequest(reward.id)}
+      onClick={onReserve}
     >
-      {copy.requestClaim}
+      {copy.payout}
     </button>
   );
 }
@@ -130,6 +133,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const pendingSupportRef = useRef(false);
   const demoBusyRef = useRef(false);
   const supportIntentRef = useRef<SupportIntent | null>(null);
+  const payoutIntentRef = useRef<{ rewardId: string; units: string; key: string } | null>(null);
   const loadGeneration = useRef(0);
 
   const load = useCallback(async () => {
@@ -180,6 +184,22 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       demoBusyRef.current = false;
       setDemoBusy(false);
     }
+  }
+
+  async function onReserve(reward: NonNullable<FanView["assignments"][number]["reward"]>) {
+    const units = reward.remaining.units;
+    if (units === "0" || desk?.stellar?.ownershipStatus !== "VERIFIED") return;
+    const current = payoutIntentRef.current;
+    const intent = current && current.rewardId === reward.id && current.units === units
+      ? current
+      : { rewardId: reward.id, units, key: `payout-${crypto.randomUUID().slice(0, 12)}` };
+    payoutIntentRef.current = intent;
+    await run({
+      command: "reserveStellarPayout",
+      rewardEntitlementId: reward.id,
+      units,
+      idempotencyKey: intent.key,
+    });
   }
 
   async function onEvidence(event: FormEvent, assignmentId: string) {
@@ -392,12 +412,13 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   </p>
                 </div>
               ) : null}
-              {instawardsDemo && assignment.reward && demo?.wallet ? (
-                <DemoClaimAction
-                  reward={assignment.reward}
-                  claim={demo.claims.find((item) => item.rewardEntitlementId === assignment.reward?.id)}
+              {assignment.reward && desk?.stellar?.ownershipStatus === "VERIFIED" ? (
+                <PayoutReserve
+                  rewardId={assignment.reward.id}
+                  remaining={assignment.reward.remaining.units}
+                  payouts={desk?.stellar?.payouts ?? []}
                   busy={demoBusy}
-                  onRequest={(rewardEntitlementId) => runDemo({ command: "requestInstawardsDemoClaim", rewardEntitlementId })}
+                  onReserve={() => onReserve(assignment.reward!)}
                 />
               ) : null}
             </article>
