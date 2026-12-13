@@ -193,6 +193,19 @@ Copy [`.env.example`](.env.example) to a local env file and fill placeholders on
 
 Leave `MOC_TRUST_EXECUTION` unset or `off`. The proof can still be read when Testnet RPC settings are present. Writing evidence requires an explicit server switch and signing keys.
 
+### Record the Instawards Week 1 demo
+
+Use an isolated Privy development app and create a local PostgreSQL database named `moc_instawards_demo`. Point `DATABASE_URL` and, when set, `DIRECT_URL` to that database. Enable `MOC_INSTAWARDS_WEEK1_DEMO=true`, set a local random `MOC_INSTAWARDS_DEMO_PEPPER` of at least 32 characters, and leave `MOC_TRUST_EXECUTION=off` and `MOC_SETTLEMENT_ADAPTER=mock`.
+
+Run `npx prisma migrate deploy` and `npm run dev`. Open Music On Chain in two browser profiles with separate artist and fan test accounts.
+
+1. In Artist Studio, open **Campaigns**. Create one campaign with a budget of 10 and a mission with a maximum reward of 10.
+2. In the Fan Dashboard, open **Support music**. Prepare the simulated Stellar wallet, join the campaign mission, and submit a sample answer.
+3. In Artist Studio, accept the evidence and authorize the reward.
+4. Return to **Support music** as the same fan and request 4 test USDC. Refresh to show the saved participation and the simulated pending claim.
+
+Use the existing language selector to record in English or Spanish. The local recording uses a synthetic wallet proof and records a pending claim without submitting a blockchain transaction.
+
 ### Live Testnet materialization
 
 Advanced. Requires server-side signing secrets. Not part of this quick start.

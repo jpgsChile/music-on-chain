@@ -1,0 +1,1 @@
+export const INSTAWARDS_DEMO_CLAIM_UNITS = 4_000_000n;
