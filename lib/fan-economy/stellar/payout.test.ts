@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { Keypair } from "@stellar/stellar-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/fan-economy/route";
 import { issueActorSession } from "@/lib/auth/actorSession";
@@ -22,6 +22,8 @@ import { sep53MessageDigest } from "./sep53";
 import { beginStellarWalletChallenge, verifyStellarWalletOwnership } from "./wallet";
 import { reserveStellarPayout } from "./payout";
 import { confirmPayoutFromHistoricalEvidence, evidenceLanes, reconcileStellarPayout } from "./reconcile";
+import { redeemWithTrust, releaseWithTrust } from "@/lib/fan-economy/trust/flow";
+import type { FanEconomyTrustExecution } from "@/lib/fan-economy/trust/port";
 
 const ARTIST = "moc:actor:11111111-1111-4111-8111-111111111111";
 const FAN = "moc:actor:22222222-2222-4222-8222-222222222222";
@@ -186,7 +188,7 @@ describe("Stellar payout reservation", () => {
     expect(await prisma.stellarPayoutIntent.count() + await prisma.redemption.count()).toBe(1);
   });
 
-  it("ignores a client beneficiary and keeps the verified address", async () => {
+  it("blocks public reservations and keeps historical evidence separate from execution", async () => {
     database = await openIsolatedPrisma();
     const prisma = database.client;
     const bound = await provisionThenBind(createPrismaCBindStore(prisma), {
@@ -217,12 +219,22 @@ describe("Stellar payout reservation", () => {
       }),
     }));
     const json = await response.json();
-    expect(response.status).toBe(200);
-    expect(json.value.beneficiary).toBe(key.publicKey());
-    expect(json.value.actorRef).toBe(bound.value.actorRef);
+    expect(response.status).toBe(403);
+    expect(json.error).toBe("PAYOUT_RESERVATION_DISABLED");
+    expect(await prisma.stellarPayoutIntent.count()).toBe(0);
+    const unchanged = await prisma.rewardEntitlement.findUniqueOrThrow({ where: { id: reward.id } });
+    expect(unchanged.reservedUnits).toBe("0");
+    expect(unchanged.version).toBe(reward.version);
 
+    const fixture = await reserveStellarPayout({
+      actorRef: bound.value.actorRef,
+      rewardEntitlementId: reward.id,
+      units: 1000n,
+      idempotencyKey: "payout-fixture-1",
+    }, prisma);
+    expect(fixture.beneficiary).toBe(key.publicKey());
     const before = await prisma.economicChainEvidence.count();
-    const reconciled = await reconcileStellarPayout(bound.value.actorRef, json.value.id, prisma);
+    const reconciled = await reconcileStellarPayout(bound.value.actorRef, fixture.id, prisma);
     expect(reconciled.executionStatus).toBe("NOT_SUBMITTED");
     expect(reconciled.reconciliationNote).toBe("not_submitted_no_chain_lookup");
     expect(await prisma.economicChainEvidence.count()).toBe(before);
@@ -241,5 +253,35 @@ describe("Stellar payout reservation", () => {
       body: JSON.stringify({ command: "submitStellarPayout", payoutId: reconciled.id }),
     }))).resolves.toMatchObject({ status: 400 });
     expect((await prisma.stellarPayoutIntent.findUniqueOrThrow({ where: { id: reconciled.id } })).executionStatus).toBe("NOT_SUBMITTED");
+  });
+
+  it("blocks the direct Soroban write paths when a reward has a reservation", async () => {
+    database = await openIsolatedPrisma();
+    const prisma = database.client;
+    const { reward, release } = await granted(prisma);
+    await prove(prisma, FAN);
+    await reserveStellarPayout({
+      actorRef: FAN,
+      rewardEntitlementId: reward.id,
+      units: 1_000_000n,
+      idempotencyKey: "trust-conflict-1",
+    }, prisma);
+    const bindCapability = vi.fn();
+    const trust = { bindCapability } as unknown as FanEconomyTrustExecution;
+    const request = {
+      fanActorRef: FAN,
+      rewardEntitlementId: reward.id,
+      amount: { units: 1n, ...USDC },
+    };
+    await expect(releaseWithTrust({
+      ...request,
+      commandId: "trust-release-blocked",
+    }, prisma, trust)).rejects.toMatchObject({ code: "PAYOUT_RESERVATION_CONFLICT" });
+    await expect(redeemWithTrust({
+      ...request,
+      releaseId: release.id,
+      redemptionId: "trust-redeem-blocked",
+    }, prisma, trust)).rejects.toMatchObject({ code: "PAYOUT_RESERVATION_CONFLICT" });
+    expect(bindCapability).not.toHaveBeenCalled();
   });
 });

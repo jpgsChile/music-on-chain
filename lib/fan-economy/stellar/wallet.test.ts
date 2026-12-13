@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
-import { Keypair, hash } from "@stellar/stellar-sdk";
+import { Keypair, Networks, hash } from "@stellar/stellar-sdk";
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/fan-economy/route";
 import { issueActorSession } from "@/lib/auth/actorSession";
 import { PRIVY_ISSUER } from "@/lib/c-bind/fromPrivy";
@@ -11,7 +11,8 @@ import { createPrismaCBindStore } from "@/lib/c-bind/prismaStore";
 import { provisionThenBind } from "@/lib/c-bind/session";
 import { closeIsolatedPrisma, openIsolatedPrisma, reopenPrisma } from "@/lib/persistence/testDatabase";
 import { sep53MessageDigest } from "./sep53";
-import { syncStellarProviderAssociation } from "./wallet";
+import { accountReaderFromEnv, syncStellarProviderAssociation } from "./wallet";
+import { createPrivyStellarDirectory } from "./privyDirectory";
 
 async function session(client: PrismaClient, name: string) {
   const subject = `did:privy:stellar-${name}`;
@@ -42,6 +43,7 @@ describe("Stellar fan wallet", () => {
   let database: Awaited<ReturnType<typeof openIsolatedPrisma>> | undefined;
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     if (database) await closeIsolatedPrisma(database.client, database.file);
   });
 
@@ -163,5 +165,78 @@ describe("Stellar fan wallet", () => {
     expect(source).not.toContain("instawardsDemo");
     expect(source).not.toContain("fromSecret");
     expect(source).not.toContain("exportWallet");
+  });
+
+  it("issues one active challenge and binds at most one address under concurrent requests", async () => {
+    database = await openIsolatedPrisma();
+    const prisma = database.client;
+    const fan = await session(prisma, "concurrent");
+    const begin = () => POST(request(fan.token, { command: "beginStellarWalletChallenge" }));
+    const starts = await Promise.all([begin(), begin()]);
+    expect(starts.map((response) => response.status)).toEqual([200, 200]);
+    const [first, second] = await Promise.all(starts.map((response) => response.json()));
+    expect(first.value.digestHex).toBe(second.value.digestHex);
+    const digest = Buffer.from(first.value.digestHex.slice(2), "hex");
+    const keys = [Keypair.random(), Keypair.random()];
+    const prove = (key: Keypair) => POST(request(fan.token, {
+      command: "verifyStellarWalletOwnership",
+      publicAddress: key.publicKey(),
+      signature: sign(digest, key),
+    }));
+    const results = await Promise.all(keys.map(prove));
+    expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
+    const winner = keys[results.findIndex((response) => response.ok)];
+    const wallet = await prisma.stellarWalletCapability.findUniqueOrThrow({
+      where: { actorRef_network: { actorRef: fan.session.actorRef, network: "testnet" } },
+    });
+    expect(wallet).toMatchObject({
+      publicAddress: winner.publicKey(),
+      ownershipStatus: "VERIFIED",
+      challengeMessage: null,
+      challengeExpiresAt: null,
+    });
+    expect((await prove(winner)).status).toBe(200);
+  });
+
+  it("reads only the Privy embedded Stellar wallets for the requested subject", async () => {
+    const address = Keypair.random().publicKey();
+    const wallet = { type: "wallet", chain_type: "stellar", connector_type: "embedded", wallet_client_type: "privy", address };
+    const subject = "did:privy:owner";
+    const getUser = vi.fn(async () => ({
+      id: subject,
+      linked_accounts: [wallet, { ...wallet, chain_type: "solana" }, { ...wallet, connector_type: "external" }],
+    }));
+    const directory = createPrivyStellarDirectory(getUser);
+    await expect(directory.listStellarAddresses(subject)).resolves.toEqual([address]);
+    expect(getUser).toHaveBeenCalledWith(subject);
+    await expect(directory.listStellarAddresses("did:privy:other")).rejects.toMatchObject({
+      code: "STELLAR_PROVIDER_UNAVAILABLE",
+    });
+  });
+
+  it("checks the Horizon network before reporting account and issuer-specific trustline status", async () => {
+    const address = Keypair.random().publicKey();
+    const issuer = Keypair.random().publicKey();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const reader = accountReaderFromEnv({
+      ...process.env,
+      STELLAR_HORIZON_URL: "https://horizon.example",
+      STELLAR_USDC_ISSUER: issuer,
+    });
+    fetchMock.mockResolvedValueOnce(Response.json({ network_passphrase: Networks.PUBLIC }));
+    await expect(reader.read(address)).resolves.toEqual({ status: "unavailable" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(Response.json({ network_passphrase: Networks.TESTNET }));
+    fetchMock.mockResolvedValueOnce(Response.json({ balances: [
+      { asset_type: "native", balance: "3.0000000" },
+      { asset_code: "USDC", asset_issuer: Keypair.random().publicKey() },
+    ] }));
+    await expect(reader.read(address)).resolves.toMatchObject({
+      status: "observed", exists: true, trustline: false, xlmReserve: true,
+    });
+    fetchMock.mockResolvedValueOnce(Response.json({ network_passphrase: Networks.TESTNET }));
+    fetchMock.mockResolvedValueOnce(Response.json({ balances: [{ asset_code: "USDC", asset_issuer: issuer }] }));
+    await expect(reader.read(address)).resolves.toMatchObject({ status: "observed", exists: true, trustline: true });
   });
 });

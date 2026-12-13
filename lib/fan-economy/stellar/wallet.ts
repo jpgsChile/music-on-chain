@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import { Networks, StrKey } from "@stellar/stellar-sdk";
 import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
 import { assertStellarGAddress } from "./address";
 import { sep53DigestHex, verifySep53Signature } from "./sep53";
@@ -15,7 +16,7 @@ export type StellarProviderDirectory = {
 export type StellarAccountObservation =
   | { status: "not_queried" }
   | { status: "unavailable" }
-  | { status: "observed"; exists: boolean; trustline: boolean; xlmReserve: boolean };
+  | { status: "observed"; exists: boolean; trustline: boolean | null; xlmReserve: boolean };
 
 export type StellarAccountReader = {
   read(publicAddress: string): Promise<StellarAccountObservation>;
@@ -25,25 +26,24 @@ export function canonicalStellarChallenge(input: { actorRef: string; nonce: stri
   return JSON.stringify(["moc:stellar-wallet:v1", STELLAR_WALLET_NETWORK, input.actorRef, input.nonce]);
 }
 
-/** Provider metadata is not a live directory until a reviewed server adapter is configured. */
-export function providerDirectoryFromEnv(): StellarProviderDirectory {
-  return {
-    async listStellarAddresses() {
-      return null;
-    },
-  };
-}
-
 export function accountReaderFromEnv(env: NodeJS.ProcessEnv = process.env): StellarAccountReader {
   const horizon = env.STELLAR_HORIZON_URL?.trim();
   if (!horizon) {
     return { async read() { return { status: "not_queried" }; } };
   }
+  const root = horizon.replace(/\/$/, "");
   const issuer = env.STELLAR_USDC_ISSUER?.trim() ?? "";
+  const issuerConfigured = StrKey.isValidEd25519PublicKey(issuer);
   return {
     async read(publicAddress: string) {
       try {
-        const response = await fetch(`${horizon.replace(/\/$/, "")}/accounts/${publicAddress}`);
+        if (!StrKey.isValidEd25519PublicKey(publicAddress)) return { status: "unavailable" };
+        const options = { signal: AbortSignal.timeout(8000), cache: "no-store" as const };
+        const network = await fetch(root, options);
+        if (!network.ok || (await network.json()).network_passphrase !== Networks.TESTNET) {
+          return { status: "unavailable" };
+        }
+        const response = await fetch(`${root}/accounts/${publicAddress}`, options);
         if (response.status === 404) {
           return { status: "observed", exists: false, trustline: false, xlmReserve: false };
         }
@@ -51,14 +51,12 @@ export function accountReaderFromEnv(env: NodeJS.ProcessEnv = process.env): Stel
         const body = (await response.json()) as {
           balances?: Array<{ asset_type?: string; asset_code?: string; asset_issuer?: string; balance?: string }>;
         };
-        const native = body.balances?.find((row) => row.asset_type === "native");
+        if (!Array.isArray(body.balances)) return { status: "unavailable" };
+        const native = body.balances.find((row) => row.asset_type === "native");
         const nativeBalance = Number(native?.balance ?? "0");
-        const trustline = Boolean(
-          issuer &&
-            body.balances?.some(
-              (row) => row.asset_code === "USDC" && row.asset_issuer === issuer,
-            ),
-        );
+        const trustline = issuerConfigured
+          ? body.balances.some((row) => row.asset_code === "USDC" && row.asset_issuer === issuer)
+          : null;
         return {
           status: "observed",
           exists: true,
@@ -77,36 +75,42 @@ function walletKey(actorRef: string) {
 }
 
 export async function beginStellarWalletChallenge(actorRef: string, prisma: PrismaClient) {
-  const existing = await prisma.stellarWalletCapability.findUnique({ where: walletKey(actorRef) });
-  if (existing?.ownershipStatus === "VERIFIED" && existing.publicAddress) {
+  const now = new Date();
+  const message = canonicalStellarChallenge({ actorRef, nonce: randomUUID() });
+  const expiresAt = new Date(now.getTime() + CHALLENGE_MS);
+  await prisma.stellarWalletCapability.createMany({
+    data: { actorRef, network: STELLAR_WALLET_NETWORK, challengeMessage: message, challengeExpiresAt: expiresAt },
+    skipDuplicates: true,
+  });
+  await prisma.stellarWalletCapability.updateMany({
+    where: {
+      actorRef,
+      network: STELLAR_WALLET_NETWORK,
+      ownershipStatus: "UNVERIFIED",
+      OR: [
+        { challengeMessage: null },
+        { challengeExpiresAt: null },
+        { challengeExpiresAt: { lte: now } },
+      ],
+    },
+    data: { challengeMessage: message, challengeExpiresAt: expiresAt },
+  });
+  const saved = await prisma.stellarWalletCapability.findUniqueOrThrow({ where: walletKey(actorRef) });
+  if (saved.ownershipStatus === "VERIFIED") {
     return {
       alreadyVerified: true as const,
-      publicAddress: existing.publicAddress,
+      publicAddress: saved.publicAddress,
       digestHex: null,
       expiresAt: null,
       delegatedSigning: DELEGATED_STELLAR_SIGNING,
     };
   }
-  const message = canonicalStellarChallenge({ actorRef, nonce: randomUUID() });
-  const expiresAt = new Date(Date.now() + CHALLENGE_MS);
-  const saved = existing
-    ? await prisma.stellarWalletCapability.update({
-        where: { id: existing.id },
-        data: { challengeMessage: message, challengeExpiresAt: expiresAt },
-      })
-    : await prisma.stellarWalletCapability.create({
-        data: {
-          actorRef,
-          network: STELLAR_WALLET_NETWORK,
-          challengeMessage: message,
-          challengeExpiresAt: expiresAt,
-        },
-      });
+  if (!saved.challengeMessage || !saved.challengeExpiresAt) throw new FanEconomyError("CHALLENGE_MISSING");
   return {
     alreadyVerified: false as const,
     publicAddress: saved.publicAddress,
-    digestHex: sep53DigestHex(message),
-    expiresAt: expiresAt.toISOString(),
+    digestHex: sep53DigestHex(saved.challengeMessage),
+    expiresAt: saved.challengeExpiresAt.toISOString(),
     delegatedSigning: DELEGATED_STELLAR_SIGNING,
   };
 }
@@ -129,13 +133,19 @@ export async function verifyStellarWalletOwnership(
     publicAddress: input.publicAddress,
   });
   if (!signed) throw new FanEconomyError("SIGNATURE_REJECTED");
+  const now = new Date();
   try {
-    return await prisma.stellarWalletCapability.update({
-      where: { id: row.id },
+    await prisma.stellarWalletCapability.updateMany({
+      where: {
+        id: row.id,
+        ownershipStatus: "UNVERIFIED",
+        challengeMessage: row.challengeMessage,
+        challengeExpiresAt: { gt: now },
+      },
       data: {
         publicAddress: input.publicAddress,
         ownershipStatus: "VERIFIED",
-        ownershipVerifiedAt: new Date(),
+        ownershipVerifiedAt: now,
         challengeMessage: null,
         challengeExpiresAt: null,
       },
@@ -146,6 +156,15 @@ export async function verifyStellarWalletOwnership(
     }
     throw error;
   }
+  const saved = await prisma.stellarWalletCapability.findUniqueOrThrow({ where: walletKey(actorRef) });
+  if (saved.ownershipStatus === "VERIFIED") {
+    if (saved.publicAddress === input.publicAddress) return saved;
+    throw new FanEconomyError("WALLET_ALREADY_BOUND");
+  }
+  if (saved.challengeExpiresAt && saved.challengeExpiresAt.getTime() <= Date.now()) {
+    throw new FanEconomyError("CHALLENGE_EXPIRED");
+  }
+  throw new FanEconomyError("CHALLENGE_CHANGED");
 }
 
 export async function syncStellarProviderAssociation(
@@ -156,11 +175,11 @@ export async function syncStellarProviderAssociation(
 ) {
   const row = await prisma.stellarWalletCapability.findUnique({ where: walletKey(actorRef) });
   if (!row) throw new FanEconomyError("WALLET_NOT_FOUND");
+  if (!row.publicAddress || row.ownershipStatus !== "VERIFIED") {
+    throw new FanEconomyError("CAPABILITY_REQUIRED");
+  }
   const listed = await directory.listStellarAddresses(subject);
   if (listed === null) {
-    return { wallet: row, providerQuery: "NOT_CONFIGURED" as const };
-  }
-  if (!row.publicAddress) {
     return { wallet: row, providerQuery: "NOT_CONFIGURED" as const };
   }
   const providerAssociation = listed.includes(row.publicAddress) ? "ASSOCIATED" : "MISMATCH";
@@ -175,7 +194,10 @@ function facet(observation: StellarAccountObservation, kind: "account" | "trustl
   if (observation.status !== "observed") return observation.status;
   if (kind === "account") return observation.exists ? "present" : "missing";
   if (!observation.exists) return "missing";
-  if (kind === "trustline") return observation.trustline ? "present" : "missing";
+  if (kind === "trustline") {
+    if (observation.trustline === null) return "not_queried";
+    return observation.trustline ? "present" : "missing";
+  }
   return observation.xlmReserve ? "present" : "missing";
 }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isActorSession, requireActorSession } from "@/lib/auth/actorSession";
+import { PRIVY_ISSUER } from "@/lib/c-bind/fromPrivy";
 import { FanEconomyError, isFanEconomyError } from "@/lib/domain/fanEconomy/errors";
 import {
   acceptMission,
@@ -32,31 +33,33 @@ import {
 import {
   accountReaderFromEnv,
   beginStellarWalletChallenge,
-  providerDirectoryFromEnv,
   readStellarFanView,
   syncStellarProviderAssociation,
   verifyStellarWalletOwnership,
 } from "@/lib/fan-economy/stellar/wallet";
-import { listStellarPayouts, reserveStellarPayout } from "@/lib/fan-economy/stellar/payout";
+import { privyDirectoryCredentials, providerDirectoryFromEnv } from "@/lib/fan-economy/stellar/privyDirectory";
+import { listStellarPayouts } from "@/lib/fan-economy/stellar/payout";
 import {
   confirmPayoutFromHistoricalEvidence,
   reconcileStellarPayout,
-  stellarPayoutSubmissionAuthorized,
 } from "@/lib/fan-economy/stellar/reconcile";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
     const status =
       error.code === "FORBIDDEN" ||
+      error.code === "PAYOUT_RESERVATION_DISABLED" ||
       error.code === "FAN_CANNOT_SELF_VERIFY" ||
       error.code === "VERIFICATION_AUTHORITY_DENIED"
         ? 403
         : error.code === "CONCURRENCY_CONFLICT" ||
             error.code.endsWith("PAYLOAD_CONFLICT") ||
             error.code === "ADDRESS_IN_USE" ||
+            error.code === "CHALLENGE_CHANGED" ||
+            error.code === "PAYOUT_RESERVATION_CONFLICT" ||
             error.code === "WALLET_ALREADY_BOUND"
           ? 409
-          : 400;
+          : error.code === "STELLAR_PROVIDER_UNAVAILABLE" ? 503 : 400;
     return NextResponse.json({ ok: false, error: error.code }, { status });
   }
   console.error("[fan-economy]", error);
@@ -98,6 +101,7 @@ export async function GET(request: NextRequest) {
     const desk = await fanDesk(session.actorRef, prisma, null);
     const stellar = {
       ...(await readStellarFanView(session.actorRef, prisma, accountReaderFromEnv())),
+      providerLookupEnabled: session.issuer === PRIVY_ISSUER && Boolean(privyDirectoryCredentials()),
       payouts: await listStellarPayouts(session.actorRef, prisma),
     };
     const demo = instawardsDemoConfig() ? await readInstawardsDemo(session.actorRef) : null;
@@ -135,6 +139,7 @@ export async function POST(request: NextRequest) {
           }, prisma),
         });
       case "syncStellarProviderAssociation":
+        if (session.issuer !== PRIVY_ISSUER) throw new FanEconomyError("FORBIDDEN");
         return NextResponse.json({
           ok: true,
           value: await syncStellarProviderAssociation(
@@ -199,20 +204,11 @@ export async function POST(request: NextRequest) {
           value: await reconcileStellarPayout(actorRef, String(body.payoutId ?? ""), prisma),
         });
       case "submitStellarPayout":
-        void stellarPayoutSubmissionAuthorized();
         throw new FanEconomyError("SUBMISSION_NOT_AUTHORIZED");
       case "confirmStellarPayoutFromEvidence":
         return confirmPayoutFromHistoricalEvidence();
       case "reserveStellarPayout":
-        return NextResponse.json({
-          ok: true,
-          value: await reserveStellarPayout({
-            actorRef,
-            rewardEntitlementId: String(body.rewardEntitlementId ?? ""),
-            units: BigInt(String(body.units ?? "")),
-            idempotencyKey: String(body.idempotencyKey ?? ""),
-          }, prisma),
-        });
+        throw new FanEconomyError("PAYOUT_RESERVATION_DISABLED");
       case "submitEvidence":
         return NextResponse.json({
           ok: true,

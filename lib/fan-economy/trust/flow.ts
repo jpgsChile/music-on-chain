@@ -155,6 +155,7 @@ export async function releaseWithTrust(
   if (input.amount.asset !== reward.asset || input.amount.scale !== reward.scale) {
     throw new FanEconomyError("ASSET_MISMATCH");
   }
+  if (BigInt(reward.reservedUnits) > 0n) throw new FanEconomyError("PAYOUT_RESERVATION_CONFLICT");
   await trust.bindCapability(input.fanActorRef);
   try {
     await trust.releaseReward({
@@ -291,6 +292,9 @@ export async function redeemWithTrust(
   if (input.amount.asset !== reward.asset || input.amount.scale !== reward.scale) {
     throw new FanEconomyError("ASSET_MISMATCH");
   }
+  // This path writes to Soroban before materializing in Prisma. Product
+  // reservations stay disabled until both paths can coordinate that write.
+  if (BigInt(reward.reservedUnits) > 0n) throw new FanEconomyError("PAYOUT_RESERVATION_CONFLICT");
   const existingRedemption = await client.redemption.findUnique({ where: { id: input.redemptionId } });
   if (!existingRedemption) {
     const spendable = remainingUnits({
@@ -497,7 +501,6 @@ export async function protocolDisagreement(
     authorizedUnits: BigInt(row.authorizedUnits),
     consumedUnits: BigInt(row.consumedUnits),
     releasedUnits: BigInt(row.releasedUnits),
-    reservedUnits: BigInt(row.reservedUnits),
   });
   const authoritative =
     BigInt(protocol.authorized) - BigInt(protocol.consumed) - BigInt(protocol.released);

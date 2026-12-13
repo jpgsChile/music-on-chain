@@ -18,6 +18,7 @@ export type StellarFanState = {
   publicAddress: string | null;
   ownershipStatus: string;
   providerAssociation: string;
+  providerLookupEnabled: boolean;
   accountStatus: string;
   trustlineStatus: string;
   xlmReserveStatus: string;
@@ -59,8 +60,11 @@ export default function StellarFanPanel({
   const { signRawHash } = useSignRawHash();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preparedWallet, setPreparedWallet] = useState<{ userId: string; address: string } | null>(null);
   const verified = stellar?.ownershipStatus === "VERIFIED";
   const address = stellar?.publicAddress;
+  const privyAddress = stellarFromPrivy(user?.linkedAccounts as LinkedAccount[] | undefined) ??
+    (preparedWallet?.userId === user?.id ? preparedWallet?.address : undefined);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -77,18 +81,17 @@ export default function StellarFanPanel({
 
   async function prepare() {
     await run(async () => {
-      const existing = stellarFromPrivy(user?.linkedAccounts as LinkedAccount[] | undefined);
-      if (existing) return;
+      if (!user || privyAddress) return;
       const created = await createWallet({ chainType: "stellar" });
       const createdAddress = created.wallet.address;
       if (!createdAddress?.startsWith("G")) throw new Error("INVALID_STELLAR_ADDRESS");
+      setPreparedWallet({ userId: user.id, address: createdAddress });
     });
   }
 
   async function verify() {
     await run(async () => {
-      const publicAddress =
-        stellarFromPrivy(user?.linkedAccounts as LinkedAccount[] | undefined) ?? address;
+      const publicAddress = privyAddress;
       if (!publicAddress) throw new Error(copy.privyUnavailable);
       const challenge = await post({ command: "beginStellarWalletChallenge" });
       if (challenge.alreadyVerified || !challenge.digestHex) return;
@@ -157,7 +160,7 @@ export default function StellarFanPanel({
         <button
           type="button"
           className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-          disabled={busy}
+          disabled={busy || verified || Boolean(privyAddress)}
           onClick={() => void prepare()}
         >
           {copy.prepare}
@@ -165,11 +168,21 @@ export default function StellarFanPanel({
         <button
           type="button"
           className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background disabled:opacity-60"
-          disabled={busy || verified}
+          disabled={busy || verified || !privyAddress}
           onClick={() => void verify()}
         >
           {copy.sign}
         </button>
+        {verified && stellar?.providerLookupEnabled && stellar.providerAssociation !== "ASSOCIATED" ? (
+          <button
+            type="button"
+            className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
+            disabled={busy}
+            onClick={() => void run(async () => { await post({ command: "syncStellarProviderAssociation" }); })}
+          >
+            {copy.syncProvider}
+          </button>
+        ) : null}
       </div>
       {error ? <p className="mt-3 text-sm text-red-400">{error}. {copy.recoverable}</p> : null}
     </section>

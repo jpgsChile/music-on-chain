@@ -1,14 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
 
-/**
- * New public Stellar transactions stay closed.
- * DEC-19 covered an already executed laboratory batch. It does not authorize MOC to submit.
- */
-export function stellarPayoutSubmissionAuthorized(): false {
-  return false;
-}
-
 export function evidenceLanes(input: { historicalTestnetId?: string | null; mocPayoutId?: string | null }) {
   return {
     historicalTestnet: input.historicalTestnetId ?? null,

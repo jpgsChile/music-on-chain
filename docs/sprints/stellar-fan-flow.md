@@ -16,10 +16,10 @@
 | Slice | In MOC | Proven by automated tests | Still open |
 |-------|--------|---------------------------|------------|
 | User-owned Stellar account | Session actor, SEP-53 proof, no demo database | Valid and rejected signatures, expiry, wrong chain, cross-actor, restart | A human Privy `createWallet` / `signRawHash` session |
-| Provider association | Separate from cryptographic ownership. Inactive without a reviewed server directory | Metadata does not mark ownership verified | Live Privy wallet directory |
-| Account and trustline | Separate read facets. No query unless `STELLAR_HORIZON_URL` is set | Default state is not queried and shows no balance | A read against Testnet Horizon |
+| Provider association | Separate from cryptographic ownership. The server can query the authenticated Privy subject when `MOC_STELLAR_PRIVY_DIRECTORY=true` | Directory filters verified session subject and Privy embedded Stellar accounts. Metadata does not mark ownership verified | Live Privy session against the isolated development app |
+| Account and trustline | Separate read facets. Horizon must identify the Stellar Testnet, and a configured issuer identifies the USDC trustline | Missing configuration, wrong network and issuer-specific trustline | Check the reading with the live fan wallet |
 | Campaign, participation, evidence, reward | Existing fan-economy services | Week 1 campaign path and fan-economy slice | — |
-| Payout reservation | Atomic `reservedUnits` on the same reward row as Apoyar música | Idempotency, concurrency with support, cross-actor, restart | — |
+| Payout reservation | Atomic `reservedUnits` on the same reward row as Apoyar música. The product rejects new reservations while submission is closed | Idempotency, concurrency with local support, cross-actor, restart. Direct Soroban writes are blocked when the reward has a pending reservation | Coordinate reservations with the Soroban write lifecycle before enabling public requests |
 | Stellar submission and reconciliation | Persistent intent stays `NOT_SUBMITTED`. Historical Testnet evidence is a different lane | Submission command rejected. Reconciliation does not read chain evidence | An authorization to submit, then a Testnet execution |
 
 Artist Studio, Base settlement, navigation, and the ES/EN selector stay as they are. No migration is applied to production from this change.

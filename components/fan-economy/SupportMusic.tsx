@@ -25,10 +25,6 @@ type Participant = { name: string | null; shareBps: number };
 
 type FanView = {
   stellar?: StellarFanState;
-  demo?: {
-    wallet: { publicAddress: string } | null;
-    claims: { id: string; rewardEntitlementId: string; beneficiary: string; amountMinor: string }[];
-  };
   purchasingPower: Money[];
   missions: {
     id: string;
@@ -83,38 +79,13 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
-function PayoutReserve({
-  rewardId,
-  remaining,
-  payouts,
-  busy,
-  onReserve,
-}: {
-  rewardId: string;
-  remaining: string;
-  payouts: StellarPayoutView[];
-  busy: boolean;
-  onReserve: () => void;
-}) {
+function PayoutStatus({ payout }: { payout: StellarPayoutView }) {
   const copy = getTranslations(useLocale()).studio.fanEconomy.stellar;
-  const payout = payouts.find((item) => item.rewardEntitlementId === rewardId);
-  if (payout) {
-    return (
-      <p className="mt-3 text-sm font-medium text-foreground" role="status">
-        {copy.payoutReserved} · {copy.executionNotSubmitted}
-      </p>
-    );
-  }
-  if (remaining === "0") return null;
+  if (payout.reservationState !== "RESERVED" || payout.executionStatus !== "NOT_SUBMITTED") return null;
   return (
-    <button
-      type="button"
-      className="mt-3 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-      disabled={busy}
-      onClick={onReserve}
-    >
-      {copy.payout}
-    </button>
+    <p className="mt-3 text-sm font-medium text-foreground" role="status">
+      {copy.payoutReserved} · {copy.executionNotSubmitted}
+    </p>
   );
 }
 
@@ -129,11 +100,8 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
   const [pendingSupport, setPendingSupport] = useState(false);
-  const [demoBusy, setDemoBusy] = useState(false);
   const pendingSupportRef = useRef(false);
-  const demoBusyRef = useRef(false);
   const supportIntentRef = useRef<SupportIntent | null>(null);
-  const payoutIntentRef = useRef<{ rewardId: string; units: string; key: string } | null>(null);
   const loadGeneration = useRef(0);
 
   const load = useCallback(async () => {
@@ -172,34 +140,6 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     } catch {
       setError(true);
     }
-  }
-
-  async function runDemo(body: Record<string, unknown>) {
-    if (demoBusyRef.current) return;
-    demoBusyRef.current = true;
-    setDemoBusy(true);
-    try {
-      await run(body);
-    } finally {
-      demoBusyRef.current = false;
-      setDemoBusy(false);
-    }
-  }
-
-  async function onReserve(reward: NonNullable<FanView["assignments"][number]["reward"]>) {
-    const units = reward.remaining.units;
-    if (units === "0" || desk?.stellar?.ownershipStatus !== "VERIFIED") return;
-    const current = payoutIntentRef.current;
-    const intent = current && current.rewardId === reward.id && current.units === units
-      ? current
-      : { rewardId: reward.id, units, key: `payout-${crypto.randomUUID().slice(0, 12)}` };
-    payoutIntentRef.current = intent;
-    await run({
-      command: "reserveStellarPayout",
-      rewardEntitlementId: reward.id,
-      units,
-      idempotencyKey: intent.key,
-    });
   }
 
   async function onEvidence(event: FormEvent, assignmentId: string) {
@@ -286,7 +226,6 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
         })
       : false;
   const hasAssignments = (desk?.assignments.length ?? 0) > 0;
-  const demo = desk?.demo;
 
   return (
     <div>
@@ -341,17 +280,10 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-                  disabled={instawardsDemo && (!demo?.wallet || demoBusy)}
-                  onClick={() => {
-                    const action = { command: "acceptMission", missionId: mission.id };
-                    void (instawardsDemo ? runDemo(action) : run(action));
-                  }}
+                  onClick={() => void run({ command: "acceptMission", missionId: mission.id })}
                 >
                   {t.participate}
                 </button>
-                {instawardsDemo && demo && !demo.wallet ? (
-                  <p className="mt-2 text-xs text-foreground/70">{demoCopy.walletRequired}</p>
-                ) : null}
               </li>
             ))}
           </ul>
@@ -412,15 +344,9 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   </p>
                 </div>
               ) : null}
-              {assignment.reward && desk?.stellar?.ownershipStatus === "VERIFIED" ? (
-                <PayoutReserve
-                  rewardId={assignment.reward.id}
-                  remaining={assignment.reward.remaining.units}
-                  payouts={desk?.stellar?.payouts ?? []}
-                  busy={demoBusy}
-                  onReserve={() => onReserve(assignment.reward!)}
-                />
-              ) : null}
+              {desk?.stellar?.payouts
+                ?.filter((payout) => payout.rewardEntitlementId === assignment.reward?.id)
+                .map((payout) => <PayoutStatus key={payout.id} payout={payout} />)}
             </article>
           ))}
         </section>
