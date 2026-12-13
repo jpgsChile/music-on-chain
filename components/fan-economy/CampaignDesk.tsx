@@ -52,7 +52,7 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
-export default function CampaignDesk() {
+export default function CampaignDesk({ instawardsDemo = false }: { instawardsDemo?: boolean }) {
   const t = getTranslations(useLocale()).studio.fanEconomy;
   const [desk, setDesk] = useState<Desk | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
@@ -158,7 +158,11 @@ export default function CampaignDesk() {
   return (
     <div>
       <StudioPageHeader eyebrow={t.artistEyebrow} title={t.artistTitle} subtitle={t.artistSubtitle} />
-      <TestnetProof story="artist" />
+      {instawardsDemo ? (
+        <p className="mb-4 rounded-lg border border-border px-4 py-3 text-sm text-foreground/70">
+          {t.instawardsDemo.artistNotice}
+        </p>
+      ) : <TestnetProof story="artist" />}
       {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
       {phase === "error" || error ? <p className="mb-4 text-sm text-red-400">{t.failed}</p> : null}
       <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-3">

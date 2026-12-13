@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
+import { INSTAWARDS_DEMO_CLAIM_UNITS } from "@/lib/fan-economy/instawardsDemoConstants";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import {
   beginSupportIntent,
@@ -19,10 +20,16 @@ import { releaseCoverSrc } from "@/lib/release/coverUrl";
 import StellarProofCard from "@/components/fan-economy/StellarProofCard";
 
 type Money = { units: string; scale: number; asset: string };
+type Reward = NonNullable<FanView["assignments"][number]["reward"]>;
+type DemoClaim = NonNullable<FanView["demo"]>["claims"][number];
 
 type Participant = { name: string | null; shareBps: number };
 
 type FanView = {
+  demo?: {
+    wallet: { publicAddress: string } | null;
+    claims: { id: string; rewardEntitlementId: string; beneficiary: string; amountMinor: string }[];
+  };
   purchasingPower: Money[];
   missions: {
     id: string;
@@ -77,8 +84,38 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
-export default function SupportMusic() {
+function DemoClaimAction({ reward, claim, busy, onRequest }: {
+  reward: Reward;
+  claim?: DemoClaim;
+  busy: boolean;
+  onRequest: (rewardEntitlementId: string) => void;
+}) {
+  const copy = getTranslations(useLocale()).studio.fanEconomy.instawardsDemo;
+  if (claim) {
+    return (
+      <p className="mt-3 text-sm font-medium text-foreground" role="status">
+        {copy.claimPending} · {dollars(claim.amountMinor, 6)}
+      </p>
+    );
+  }
+  if (reward.asset !== "USDC" || reward.scale !== 6 || BigInt(reward.remaining.units) < INSTAWARDS_DEMO_CLAIM_UNITS) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="mt-3 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
+      disabled={busy}
+      onClick={() => onRequest(reward.id)}
+    >
+      {copy.requestClaim}
+    </button>
+  );
+}
+
+export default function SupportMusic({ instawardsDemo = false }: { instawardsDemo?: boolean }) {
   const t = getTranslations(useLocale()).studio.fanEconomy;
+  const demoCopy = t.instawardsDemo;
   const [desk, setDesk] = useState<FanView | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
@@ -87,7 +124,9 @@ export default function SupportMusic() {
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
   const [pendingSupport, setPendingSupport] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const pendingSupportRef = useRef(false);
+  const demoBusyRef = useRef(false);
   const supportIntentRef = useRef<SupportIntent | null>(null);
   const loadGeneration = useRef(0);
 
@@ -126,6 +165,18 @@ export default function SupportMusic() {
       await load();
     } catch {
       setError(true);
+    }
+  }
+
+  async function runDemo(body: Record<string, unknown>) {
+    if (demoBusyRef.current) return;
+    demoBusyRef.current = true;
+    setDemoBusy(true);
+    try {
+      await run(body);
+    } finally {
+      demoBusyRef.current = false;
+      setDemoBusy(false);
     }
   }
 
@@ -213,11 +264,32 @@ export default function SupportMusic() {
         })
       : false;
   const hasAssignments = (desk?.assignments.length ?? 0) > 0;
+  const demo = desk?.demo;
 
   return (
     <div>
       <StudioPageHeader eyebrow={t.fanEyebrow} title={t.fanTitle} subtitle={t.fanSubtitle} />
-      <TestnetProof story="fan" />
+      {instawardsDemo ? (
+        <section className="mb-8 rounded-2xl border border-border bg-background/80 p-5" aria-busy={demoBusy}>
+          <h2 className="text-lg font-semibold">{demoCopy.walletTitle}</h2>
+          <p className="mt-2 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
+          {demo?.wallet ? (
+            <div className="mt-3 space-y-1" role="status">
+              <p className="text-sm font-medium text-emerald-300">{demoCopy.walletVerified}</p>
+              <p className="break-all font-mono text-xs text-foreground/70">{demo.wallet.publicAddress}</p>
+            </div>
+          ) : demo ? (
+            <button
+              type="button"
+              className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
+              disabled={demoBusy}
+              onClick={() => runDemo({ command: "ensureInstawardsDemoWallet" })}
+            >
+              {demoCopy.prepareWallet}
+            </button>
+          ) : null}
+        </section>
+      ) : <TestnetProof story="fan" />}
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <p className="mb-4 text-sm text-red-400">{t.failed}</p>
@@ -254,17 +326,25 @@ export default function SupportMusic() {
               <li key={mission.id} className="rounded-2xl border border-border bg-background/80 p-4">
                 <p className="text-xs uppercase tracking-wide text-foreground/45">{mission.artistName ?? t.artist}</p>
                 <p className="mt-1 text-lg font-semibold">{mission.title}</p>
+                {instawardsDemo ? <p className="text-sm text-foreground/70">{mission.campaignTitle}</p> : null}
                 <p className="mt-2 text-sm text-foreground/65">
                   {t.requiredAction}: {mission.criterion}
                 </p>
                 <p className="mt-3 text-sm font-medium">{dollars(mission.maximumReward.units, mission.maximumReward.scale)}</p>
                 <button
                   type="button"
-                  className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background"
-                  onClick={() => run({ command: "acceptMission", missionId: mission.id })}
+                  className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
+                  disabled={instawardsDemo && (!demo?.wallet || demoBusy)}
+                  onClick={() => {
+                    const action = { command: "acceptMission", missionId: mission.id };
+                    void (instawardsDemo ? runDemo(action) : run(action));
+                  }}
                 >
                   {t.participate}
                 </button>
+                {instawardsDemo && demo && !demo.wallet ? (
+                  <p className="mt-2 text-xs text-foreground/70">{demoCopy.walletRequired}</p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -279,6 +359,7 @@ export default function SupportMusic() {
               <p className="font-medium">{assignment.missionTitle}</p>
               {assignment.state === "active" ? (
                 <>
+                  {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
                   <p className="mt-2 text-sm text-foreground/65">{t.sendEvidenceHint}</p>
                   <form onSubmit={(event) => onEvidence(event, assignment.id)} className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <input
@@ -324,12 +405,20 @@ export default function SupportMusic() {
                   </p>
                 </div>
               ) : null}
+              {instawardsDemo && assignment.reward && demo?.wallet ? (
+                <DemoClaimAction
+                  reward={assignment.reward}
+                  claim={demo.claims.find((item) => item.rewardEntitlementId === assignment.reward?.id)}
+                  busy={demoBusy}
+                  onRequest={(rewardEntitlementId) => runDemo({ command: "requestInstawardsDemoClaim", rewardEntitlementId })}
+                />
+              ) : null}
             </article>
           ))}
         </section>
       ) : null}
 
-      {earned?.reward ? (
+      {!instawardsDemo && earned?.reward ? (
         <section className="mt-8">
           <h2 className="mb-3 text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.chooseRelease}</h2>
           {!desk || desk.targets.length === 0 ? (

@@ -37,6 +37,7 @@ model Actor {
   createdAt     DateTime           @default(now())
   bindings      IdentityBinding[]
   wallets       ActorWallet[]
+  instawardsDemoWallet InstawardsDemoWallet?
   artistProfile ArtistProfile?
   releases      MusicRelease[]
 }
@@ -387,9 +388,27 @@ model RewardEntitlement {
   createdAt       DateTime          @default(now())
   redemptions     Redemption[]
   releases        RewardReleaseCommand[]
+  instawardsDemoClaim InstawardsDemoClaim?
 
   @@index([campaignId])
   @@index([fanActorRef])
+}
+
+/// Isolated recording data. These records are never used by Stellar settlement.
+model InstawardsDemoWallet {
+  actorRef      String @id
+  actor         Actor  @relation(fields: [actorRef], references: [actorRef], onDelete: Cascade)
+  publicAddress String @unique
+  verifiedAt    DateTime
+}
+
+model InstawardsDemoClaim {
+  id                  String @id @default(cuid())
+  rewardEntitlementId String @unique
+  rewardEntitlement   RewardEntitlement @relation(fields: [rewardEntitlementId], references: [id])
+  beneficiary         String
+  amountMinor         String
+  createdAt           DateTime @default(now())
 }
 
 model Redemption {

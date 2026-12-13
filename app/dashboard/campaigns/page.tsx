@@ -1,7 +1,6 @@
-"use client";
-
 import CampaignDesk from "@/components/fan-economy/CampaignDesk";
+import { instawardsDemoConfig } from "@/lib/fan-economy/instawardsDemo";
 
 export default function CampaignsPage() {
-  return <CampaignDesk />;
+  return <CampaignDesk instawardsDemo={Boolean(instawardsDemoConfig())} />;
 }

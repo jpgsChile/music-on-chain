@@ -23,6 +23,13 @@ import { acceptedMaterializationBody, canonicalFanForReader } from "@/lib/fan-ec
 import { readProofCard } from "@/lib/fan-economy/materialization/proofCard";
 import { reconcileRedemption } from "@/lib/fan-economy/trust/flow";
 import { getPrisma } from "@/lib/db";
+import {
+  ensureInstawardsDemoWallet,
+  instawardsDemoConfig,
+  joinInstawardsDemoMission,
+  readInstawardsDemo,
+  requestInstawardsDemoClaim,
+} from "@/lib/fan-economy/instawardsDemo";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
@@ -71,7 +78,9 @@ export async function GET(request: NextRequest) {
     }
     // Purchasing power is the PostgreSQL balance. The Soroban adapter refuses
     // getReward, and calling it here blanks the desk before any support.
-    return NextResponse.json({ ok: true, ...(await fanDesk(session.actorRef, getPrisma(), null)) });
+    const desk = await fanDesk(session.actorRef, getPrisma(), null);
+    const demo = instawardsDemoConfig() ? await readInstawardsDemo(session.actorRef) : null;
+    return NextResponse.json({ ok: true, ...desk, ...(demo ? { demo } : {}) });
   } catch (error) {
     return fail(error);
   }
@@ -86,10 +95,21 @@ export async function POST(request: NextRequest) {
   }
   const command = String((body as { command?: unknown }).command ?? "");
   const actorRef = session.actorRef;
-  const trust = configuredTrust();
-  const prisma = getPrisma();
   try {
+    const demo = instawardsDemoConfig();
+    const trust = configuredTrust();
+    const prisma = getPrisma();
     switch (command) {
+      case "ensureInstawardsDemoWallet":
+      case "requestInstawardsDemoClaim": {
+        if (!demo) return NextResponse.json({ ok: false, error: "UNKNOWN_COMMAND" }, { status: 400 });
+        if (command === "ensureInstawardsDemoWallet") {
+          await ensureInstawardsDemoWallet(actorRef, demo.pepper, prisma);
+        } else {
+          await requestInstawardsDemoClaim(actorRef, String(body.rewardEntitlementId ?? ""), prisma);
+        }
+        return NextResponse.json({ ok: true });
+      }
       case "createCampaign":
         return NextResponse.json({
           ok: true,
@@ -114,7 +134,9 @@ export async function POST(request: NextRequest) {
       case "acceptMission":
         return NextResponse.json({
           ok: true,
-          value: await acceptMission({ fanActorRef: actorRef, missionId: String(body.missionId ?? "") }),
+          value: demo
+            ? await joinInstawardsDemoMission(actorRef, String(body.missionId ?? ""), prisma)
+            : await acceptMission({ fanActorRef: actorRef, missionId: String(body.missionId ?? "") }),
         });
       case "submitEvidence":
         return NextResponse.json({
