@@ -15,6 +15,7 @@ import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
+import StellarFanPanel, { type StellarFanState } from "@/components/fan-economy/StellarFanPanel";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
 import { releaseCoverSrc } from "@/lib/release/coverUrl";
 import StellarProofCard from "@/components/fan-economy/StellarProofCard";
@@ -26,6 +27,7 @@ type DemoClaim = NonNullable<FanView["demo"]>["claims"][number];
 type Participant = { name: string | null; shareBps: number };
 
 type FanView = {
+  stellar?: StellarFanState;
   demo?: {
     wallet: { publicAddress: string } | null;
     claims: { id: string; rewardEntitlementId: string; beneficiary: string; amountMinor: string }[];
@@ -269,27 +271,12 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   return (
     <div>
       <StudioPageHeader eyebrow={t.fanEyebrow} title={t.fanTitle} subtitle={t.fanSubtitle} />
+      <StellarFanPanel stellar={desk?.stellar ?? null} onChanged={load} />
       {instawardsDemo ? (
-        <section className="mb-8 rounded-2xl border border-border bg-background/80 p-5" aria-busy={demoBusy}>
-          <h2 className="text-lg font-semibold">{demoCopy.walletTitle}</h2>
-          <p className="mt-2 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
-          {demo?.wallet ? (
-            <div className="mt-3 space-y-1" role="status">
-              <p className="text-sm font-medium text-emerald-300">{demoCopy.walletVerified}</p>
-              <p className="break-all font-mono text-xs text-foreground/70">{demo.wallet.publicAddress}</p>
-            </div>
-          ) : demo ? (
-            <button
-              type="button"
-              className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-              disabled={demoBusy}
-              onClick={() => runDemo({ command: "ensureInstawardsDemoWallet" })}
-            >
-              {demoCopy.prepareWallet}
-            </button>
-          ) : null}
-        </section>
-      ) : <TestnetProof story="fan" />}
+        <p className="mb-8 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
+      ) : (
+        <TestnetProof story="fan" />
+      )}
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <p className="mb-4 text-sm text-red-400">{t.failed}</p>

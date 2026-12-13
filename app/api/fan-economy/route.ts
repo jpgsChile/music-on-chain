@@ -30,6 +30,14 @@ import {
   readInstawardsDemo,
   requestInstawardsDemoClaim,
 } from "@/lib/fan-economy/instawardsDemo";
+import {
+  accountReaderFromEnv,
+  beginStellarWalletChallenge,
+  providerDirectoryFromEnv,
+  readStellarFanView,
+  syncStellarProviderAssociation,
+  verifyStellarWalletOwnership,
+} from "@/lib/fan-economy/stellar/wallet";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
@@ -38,7 +46,10 @@ function fail(error: unknown) {
       error.code === "FAN_CANNOT_SELF_VERIFY" ||
       error.code === "VERIFICATION_AUTHORITY_DENIED"
         ? 403
-        : error.code === "CONCURRENCY_CONFLICT" || error.code.endsWith("PAYLOAD_CONFLICT")
+        : error.code === "CONCURRENCY_CONFLICT" ||
+            error.code.endsWith("PAYLOAD_CONFLICT") ||
+            error.code === "ADDRESS_IN_USE" ||
+            error.code === "WALLET_ALREADY_BOUND"
           ? 409
           : 400;
     return NextResponse.json({ ok: false, error: error.code }, { status });
@@ -78,9 +89,11 @@ export async function GET(request: NextRequest) {
     }
     // Purchasing power is the PostgreSQL balance. The Soroban adapter refuses
     // getReward, and calling it here blanks the desk before any support.
-    const desk = await fanDesk(session.actorRef, getPrisma(), null);
+    const prisma = getPrisma();
+    const desk = await fanDesk(session.actorRef, prisma, null);
+    const stellar = await readStellarFanView(session.actorRef, prisma, accountReaderFromEnv());
     const demo = instawardsDemoConfig() ? await readInstawardsDemo(session.actorRef) : null;
-    return NextResponse.json({ ok: true, ...desk, ...(demo ? { demo } : {}) });
+    return NextResponse.json({ ok: true, ...desk, stellar, ...(demo ? { demo } : {}) });
   } catch (error) {
     return fail(error);
   }
@@ -100,6 +113,31 @@ export async function POST(request: NextRequest) {
     const trust = configuredTrust();
     const prisma = getPrisma();
     switch (command) {
+      case "beginStellarWalletChallenge":
+        return NextResponse.json({
+          ok: true,
+          value: await beginStellarWalletChallenge(actorRef, prisma),
+        });
+      case "verifyStellarWalletOwnership":
+        return NextResponse.json({
+          ok: true,
+          value: await verifyStellarWalletOwnership(actorRef, {
+            publicAddress: String(body.publicAddress ?? ""),
+            signature: String(body.signature ?? ""),
+          }, prisma),
+        });
+      case "syncStellarProviderAssociation":
+        return NextResponse.json({
+          ok: true,
+          value: await syncStellarProviderAssociation(
+            actorRef,
+            session.subject,
+            providerDirectoryFromEnv(),
+            prisma,
+          ),
+        });
+      case "enableDelegatedStellarSigning":
+        throw new FanEconomyError("DELEGATED_SIGNING_DISABLED");
       case "ensureInstawardsDemoWallet":
       case "requestInstawardsDemoClaim": {
         if (!demo) return NextResponse.json({ ok: false, error: "UNKNOWN_COMMAND" }, { status: 400 });
