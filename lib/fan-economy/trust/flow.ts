@@ -291,13 +291,16 @@ export async function redeemWithTrust(
   if (input.amount.asset !== reward.asset || input.amount.scale !== reward.scale) {
     throw new FanEconomyError("ASSET_MISMATCH");
   }
-  const spendable = remainingUnits({
-    authorizedUnits: BigInt(reward.authorizedUnits),
-    consumedUnits: BigInt(reward.consumedUnits),
-    releasedUnits: BigInt(reward.releasedUnits),
-    reservedUnits: BigInt(reward.reservedUnits),
-  });
-  if (input.amount.units > spendable) throw new FanEconomyError("INSUFFICIENT_REMAINING");
+  const existingRedemption = await client.redemption.findUnique({ where: { id: input.redemptionId } });
+  if (!existingRedemption) {
+    const spendable = remainingUnits({
+      authorizedUnits: BigInt(reward.authorizedUnits),
+      consumedUnits: BigInt(reward.consumedUnits),
+      releasedUnits: BigInt(reward.releasedUnits),
+      reservedUnits: BigInt(reward.reservedUnits),
+    });
+    if (input.amount.units > spendable) throw new FanEconomyError("INSUFFICIENT_REMAINING");
+  }
   const prepared = await client.$transaction((tx) => distributionForRelease(tx, input.releaseId));
   const payloadHash = canonicalHash({
     redemptionId: input.redemptionId,

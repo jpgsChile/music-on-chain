@@ -38,6 +38,11 @@ import {
   verifyStellarWalletOwnership,
 } from "@/lib/fan-economy/stellar/wallet";
 import { listStellarPayouts, reserveStellarPayout } from "@/lib/fan-economy/stellar/payout";
+import {
+  confirmPayoutFromHistoricalEvidence,
+  reconcileStellarPayout,
+  stellarPayoutSubmissionAuthorized,
+} from "@/lib/fan-economy/stellar/reconcile";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
@@ -188,6 +193,16 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ ok: true, value: assignment });
         }
       }
+      case "reconcileStellarPayout":
+        return NextResponse.json({
+          ok: true,
+          value: await reconcileStellarPayout(actorRef, String(body.payoutId ?? ""), prisma),
+        });
+      case "submitStellarPayout":
+        void stellarPayoutSubmissionAuthorized();
+        throw new FanEconomyError("SUBMISSION_NOT_AUTHORIZED");
+      case "confirmStellarPayoutFromEvidence":
+        return confirmPayoutFromHistoricalEvidence();
       case "reserveStellarPayout":
         return NextResponse.json({
           ok: true,

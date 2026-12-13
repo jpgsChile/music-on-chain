@@ -21,6 +21,7 @@ import {
 import { sep53MessageDigest } from "./sep53";
 import { beginStellarWalletChallenge, verifyStellarWalletOwnership } from "./wallet";
 import { reserveStellarPayout } from "./payout";
+import { confirmPayoutFromHistoricalEvidence, evidenceLanes, reconcileStellarPayout } from "./reconcile";
 
 const ARTIST = "moc:actor:11111111-1111-4111-8111-111111111111";
 const FAN = "moc:actor:22222222-2222-4222-8222-222222222222";
@@ -219,5 +220,26 @@ describe("Stellar payout reservation", () => {
     expect(response.status).toBe(200);
     expect(json.value.beneficiary).toBe(key.publicKey());
     expect(json.value.actorRef).toBe(bound.value.actorRef);
+
+    const before = await prisma.economicChainEvidence.count();
+    const reconciled = await reconcileStellarPayout(bound.value.actorRef, json.value.id, prisma);
+    expect(reconciled.executionStatus).toBe("NOT_SUBMITTED");
+    expect(reconciled.reconciliationNote).toBe("not_submitted_no_chain_lookup");
+    expect(await prisma.economicChainEvidence.count()).toBe(before);
+    expect(evidenceLanes({
+      historicalTestnetId: "historical-testnet",
+      mocPayoutId: reconciled.id,
+    })).toEqual({
+      historicalTestnet: "historical-testnet",
+      mocExecution: reconciled.id,
+      confirmedByHistoricalEvidence: false,
+    });
+    expect(() => confirmPayoutFromHistoricalEvidence()).toThrowError(/HISTORICAL_EVIDENCE_NOT_EXECUTION/);
+    await expect(POST(new NextRequest("http://localhost/api/fan-economy", {
+      method: "POST",
+      headers: { cookie: `moc_actor_session=${issued.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ command: "submitStellarPayout", payoutId: reconciled.id }),
+    }))).resolves.toMatchObject({ status: 400 });
+    expect((await prisma.stellarPayoutIntent.findUniqueOrThrow({ where: { id: reconciled.id } })).executionStatus).toBe("NOT_SUBMITTED");
   });
 });

@@ -47,6 +47,7 @@ Start here, in this order. Historical documents stay in the catalog below. They 
 | [data-model/README.md](./data-model/README.md) | Domain → PostgreSQL/Prisma canonical model |
 | [sprints/README.md](./sprints/README.md) | Sprint index |
 | [sprints/sprint-0.md](./sprints/sprint-0.md) | Infrastructure-only Sprint 0 |
+| [sprints/stellar-fan-flow.md](./sprints/stellar-fan-flow.md) | Stellar fan account, reservation, and closed payout send |
 
 ### Product & UX (experience layer)
 
