@@ -38,6 +38,7 @@ model Actor {
   bindings      IdentityBinding[]
   wallets       ActorWallet[]
   instawardsDemoWallet InstawardsDemoWallet?
+  stellarWallets StellarWalletCapability[]
   artistProfile ArtistProfile?
   releases      MusicRelease[]
 }
@@ -385,21 +386,70 @@ model RewardEntitlement {
   asset           String
   scale           Int
   version         Int               @default(0)
+  /// Units reserved for a Stellar payout. Same spendable balance as support.
+  reservedUnits   String            @default("0")
   createdAt       DateTime          @default(now())
   redemptions     Redemption[]
   releases        RewardReleaseCommand[]
   instawardsDemoClaim InstawardsDemoClaim?
+  stellarPayouts  StellarPayoutIntent[]
 
   @@index([campaignId])
   @@index([fanActorRef])
 }
 
 /// Isolated recording data. These records are never used by Stellar settlement.
+/// User-owned Stellar capability. Not an ActorRef and not a Base wallet.
+/// Ownership is a server-verified SEP-53 signature. Provider metadata never sets it.
+model StellarWalletCapability {
+  id                  String    @id @default(cuid())
+  actorRef            String
+  actor               Actor     @relation(fields: [actorRef], references: [actorRef], onDelete: Cascade)
+  network             String
+  publicAddress       String?
+  ownershipStatus     String    @default("UNVERIFIED")
+  providerAssociation String    @default("NONE")
+  challengeMessage    String?
+  challengeExpiresAt  DateTime?
+  ownershipVerifiedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  payouts             StellarPayoutIntent[]
+
+  @@unique([actorRef, network])
+  @@unique([network, publicAddress])
+}
+
 model InstawardsDemoWallet {
   actorRef      String @id
   actor         Actor  @relation(fields: [actorRef], references: [actorRef], onDelete: Cascade)
   publicAddress String @unique
   verifiedAt    DateTime
+}
+
+/// Reservation against RewardEntitlement. Not a submitted Stellar transaction.
+model StellarPayoutIntent {
+  id                  String                  @id
+  actorRef            String
+  rewardEntitlementId String
+  reward              RewardEntitlement       @relation(fields: [rewardEntitlementId], references: [id])
+  walletCapabilityId  String
+  wallet              StellarWalletCapability @relation(fields: [walletCapabilityId], references: [id])
+  beneficiary         String
+  units               String
+  asset               String
+  scale               Int
+  idempotencyKey      String
+  payloadHash         String
+  reservationState    String                  @default("RESERVED")
+  executionStatus     String                  @default("NOT_SUBMITTED")
+  reconciliationNote  String?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([actorRef, idempotencyKey])
+  @@index([rewardEntitlementId])
+  @@index([actorRef])
 }
 
 model InstawardsDemoClaim {

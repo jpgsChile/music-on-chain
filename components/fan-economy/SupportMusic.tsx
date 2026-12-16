@@ -2,7 +2,6 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
-import { INSTAWARDS_DEMO_CLAIM_UNITS } from "@/lib/fan-economy/instawardsDemoConstants";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import {
   beginSupportIntent,
@@ -15,21 +14,17 @@ import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
+import StellarFanPanel, { type StellarFanState, type StellarPayoutView } from "@/components/fan-economy/StellarFanPanel";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
 import { releaseCoverSrc } from "@/lib/release/coverUrl";
 import StellarProofCard from "@/components/fan-economy/StellarProofCard";
 
 type Money = { units: string; scale: number; asset: string };
-type Reward = NonNullable<FanView["assignments"][number]["reward"]>;
-type DemoClaim = NonNullable<FanView["demo"]>["claims"][number];
 
 type Participant = { name: string | null; shareBps: number };
 
 type FanView = {
-  demo?: {
-    wallet: { publicAddress: string } | null;
-    claims: { id: string; rewardEntitlementId: string; beneficiary: string; amountMinor: string }[];
-  };
+  stellar?: StellarFanState;
   purchasingPower: Money[];
   missions: {
     id: string;
@@ -84,32 +79,13 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
-function DemoClaimAction({ reward, claim, busy, onRequest }: {
-  reward: Reward;
-  claim?: DemoClaim;
-  busy: boolean;
-  onRequest: (rewardEntitlementId: string) => void;
-}) {
-  const copy = getTranslations(useLocale()).studio.fanEconomy.instawardsDemo;
-  if (claim) {
-    return (
-      <p className="mt-3 text-sm font-medium text-foreground" role="status">
-        {copy.claimPending} · {dollars(claim.amountMinor, 6)}
-      </p>
-    );
-  }
-  if (reward.asset !== "USDC" || reward.scale !== 6 || BigInt(reward.remaining.units) < INSTAWARDS_DEMO_CLAIM_UNITS) {
-    return null;
-  }
+function PayoutStatus({ payout }: { payout: StellarPayoutView }) {
+  const copy = getTranslations(useLocale()).studio.fanEconomy.stellar;
+  if (payout.reservationState !== "RESERVED" || payout.executionStatus !== "NOT_SUBMITTED") return null;
   return (
-    <button
-      type="button"
-      className="mt-3 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-      disabled={busy}
-      onClick={() => onRequest(reward.id)}
-    >
-      {copy.requestClaim}
-    </button>
+    <p className="mt-3 text-sm font-medium text-foreground" role="status">
+      {copy.payoutReserved} · {copy.executionNotSubmitted}
+    </p>
   );
 }
 
@@ -124,9 +100,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
   const [pendingSupport, setPendingSupport] = useState(false);
-  const [demoBusy, setDemoBusy] = useState(false);
   const pendingSupportRef = useRef(false);
-  const demoBusyRef = useRef(false);
   const supportIntentRef = useRef<SupportIntent | null>(null);
   const loadGeneration = useRef(0);
 
@@ -165,18 +139,6 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       await load();
     } catch {
       setError(true);
-    }
-  }
-
-  async function runDemo(body: Record<string, unknown>) {
-    if (demoBusyRef.current) return;
-    demoBusyRef.current = true;
-    setDemoBusy(true);
-    try {
-      await run(body);
-    } finally {
-      demoBusyRef.current = false;
-      setDemoBusy(false);
     }
   }
 
@@ -264,32 +226,16 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
         })
       : false;
   const hasAssignments = (desk?.assignments.length ?? 0) > 0;
-  const demo = desk?.demo;
 
   return (
     <div>
       <StudioPageHeader eyebrow={t.fanEyebrow} title={t.fanTitle} subtitle={t.fanSubtitle} />
+      <StellarFanPanel stellar={desk?.stellar ?? null} onChanged={load} />
       {instawardsDemo ? (
-        <section className="mb-8 rounded-2xl border border-border bg-background/80 p-5" aria-busy={demoBusy}>
-          <h2 className="text-lg font-semibold">{demoCopy.walletTitle}</h2>
-          <p className="mt-2 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
-          {demo?.wallet ? (
-            <div className="mt-3 space-y-1" role="status">
-              <p className="text-sm font-medium text-emerald-300">{demoCopy.walletVerified}</p>
-              <p className="break-all font-mono text-xs text-foreground/70">{demo.wallet.publicAddress}</p>
-            </div>
-          ) : demo ? (
-            <button
-              type="button"
-              className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-              disabled={demoBusy}
-              onClick={() => runDemo({ command: "ensureInstawardsDemoWallet" })}
-            >
-              {demoCopy.prepareWallet}
-            </button>
-          ) : null}
-        </section>
-      ) : <TestnetProof story="fan" />}
+        <p className="mb-8 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
+      ) : (
+        <TestnetProof story="fan" />
+      )}
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <p className="mb-4 text-sm text-red-400">{t.failed}</p>
@@ -334,17 +280,10 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-                  disabled={instawardsDemo && (!demo?.wallet || demoBusy)}
-                  onClick={() => {
-                    const action = { command: "acceptMission", missionId: mission.id };
-                    void (instawardsDemo ? runDemo(action) : run(action));
-                  }}
+                  onClick={() => void run({ command: "acceptMission", missionId: mission.id })}
                 >
                   {t.participate}
                 </button>
-                {instawardsDemo && demo && !demo.wallet ? (
-                  <p className="mt-2 text-xs text-foreground/70">{demoCopy.walletRequired}</p>
-                ) : null}
               </li>
             ))}
           </ul>
@@ -405,14 +344,9 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   </p>
                 </div>
               ) : null}
-              {instawardsDemo && assignment.reward && demo?.wallet ? (
-                <DemoClaimAction
-                  reward={assignment.reward}
-                  claim={demo.claims.find((item) => item.rewardEntitlementId === assignment.reward?.id)}
-                  busy={demoBusy}
-                  onRequest={(rewardEntitlementId) => runDemo({ command: "requestInstawardsDemoClaim", rewardEntitlementId })}
-                />
-              ) : null}
+              {desk?.stellar?.payouts
+                ?.filter((payout) => payout.rewardEntitlementId === assignment.reward?.id)
+                .map((payout) => <PayoutStatus key={payout.id} payout={payout} />)}
             </article>
           ))}
         </section>

@@ -6,8 +6,8 @@
 | **Dependencies** | [Documentation Hub](../README.md) · [Backend Architecture](../backend-architecture/README.md) · [Data Model](../data-model/README.md) · [Standards](../_system/STANDARDS.md) |
 | **Status** | Active |
 | **Owner** | Engineering / Delivery |
-| **Last Updated** | 2026-07-23 |
-| **Related Documents** | [Sprint 0](./sprint-0.md) · [Architecture](../backend-architecture/README.md) · [Data Model](../data-model/README.md) · [Hub](../README.md) |
+| **Last Updated** | 2026-12-13 |
+| **Related Documents** | [Sprint 0](./sprint-0.md) · [Stellar Fan Flow](./stellar-fan-flow.md) · [Architecture](../backend-architecture/README.md) · [Data Model](../data-model/README.md) · [Hub](../README.md) |
 
 ---
 
@@ -16,6 +16,7 @@
 | Sprint | Status | Theme | Doc |
 |--------|--------|-------|-----|
 | 0 | Planned | Production infrastructure only | [sprint-0.md](./sprint-0.md) |
+| Stellar Fan Flow | In review | Privy Stellar account, reward reservation, closed payout send | [stellar-fan-flow.md](./stellar-fan-flow.md) |
 
 ## Rules
 

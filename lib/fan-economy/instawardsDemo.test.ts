@@ -86,8 +86,8 @@ describe("Instawards Week 1 inside MOC", () => {
       ...usdc,
     });
     const join = { command: "acceptMission", missionId: mission.id };
-    const missingWallet = await (await POST(request(fan.token, join))).json();
-    expect(missingWallet.error).toBe("DEMO_WALLET_REQUIRED");
+    const assignment = await command(fan.token, join);
+    expect((await command(fan.token, join)).id).toBe(assignment.id);
 
     await Promise.all([
       command(fan.token, { ...walletCommand, actorRef: other.session.actorRef }),
@@ -96,8 +96,6 @@ describe("Instawards Week 1 inside MOC", () => {
     expect(await prisma.instawardsDemoWallet.count()).toBe(1);
     expect(await prisma.instawardsDemoWallet.findUnique({ where: { actorRef: other.session.actorRef } })).toBeNull();
 
-    const assignment = await command(fan.token, join);
-    expect((await command(fan.token, join)).id).toBe(assignment.id);
     const evidence = await command(fan.token, {
       command: "submitEvidence",
       assignmentId: assignment.id,

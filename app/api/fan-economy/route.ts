@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isActorSession, requireActorSession } from "@/lib/auth/actorSession";
+import { PRIVY_ISSUER } from "@/lib/c-bind/fromPrivy";
 import { FanEconomyError, isFanEconomyError } from "@/lib/domain/fanEconomy/errors";
 import {
   acceptMission,
@@ -26,21 +27,39 @@ import { getPrisma } from "@/lib/db";
 import {
   ensureInstawardsDemoWallet,
   instawardsDemoConfig,
-  joinInstawardsDemoMission,
   readInstawardsDemo,
   requestInstawardsDemoClaim,
 } from "@/lib/fan-economy/instawardsDemo";
+import {
+  accountReaderFromEnv,
+  beginStellarWalletChallenge,
+  readStellarFanView,
+  syncStellarProviderAssociation,
+  verifyStellarWalletOwnership,
+} from "@/lib/fan-economy/stellar/wallet";
+import { privyDirectoryCredentials, providerDirectoryFromEnv } from "@/lib/fan-economy/stellar/privyDirectory";
+import { listStellarPayouts } from "@/lib/fan-economy/stellar/payout";
+import {
+  confirmPayoutFromHistoricalEvidence,
+  reconcileStellarPayout,
+} from "@/lib/fan-economy/stellar/reconcile";
 
 function fail(error: unknown) {
   if (isFanEconomyError(error)) {
     const status =
       error.code === "FORBIDDEN" ||
+      error.code === "PAYOUT_RESERVATION_DISABLED" ||
       error.code === "FAN_CANNOT_SELF_VERIFY" ||
       error.code === "VERIFICATION_AUTHORITY_DENIED"
         ? 403
-        : error.code === "CONCURRENCY_CONFLICT" || error.code.endsWith("PAYLOAD_CONFLICT")
+        : error.code === "CONCURRENCY_CONFLICT" ||
+            error.code.endsWith("PAYLOAD_CONFLICT") ||
+            error.code === "ADDRESS_IN_USE" ||
+            error.code === "CHALLENGE_CHANGED" ||
+            error.code === "PAYOUT_RESERVATION_CONFLICT" ||
+            error.code === "WALLET_ALREADY_BOUND"
           ? 409
-          : 400;
+          : error.code === "STELLAR_PROVIDER_UNAVAILABLE" ? 503 : 400;
     return NextResponse.json({ ok: false, error: error.code }, { status });
   }
   console.error("[fan-economy]", error);
@@ -78,9 +97,15 @@ export async function GET(request: NextRequest) {
     }
     // Purchasing power is the PostgreSQL balance. The Soroban adapter refuses
     // getReward, and calling it here blanks the desk before any support.
-    const desk = await fanDesk(session.actorRef, getPrisma(), null);
+    const prisma = getPrisma();
+    const desk = await fanDesk(session.actorRef, prisma, null);
+    const stellar = {
+      ...(await readStellarFanView(session.actorRef, prisma, accountReaderFromEnv())),
+      providerLookupEnabled: session.issuer === PRIVY_ISSUER && Boolean(privyDirectoryCredentials()),
+      payouts: await listStellarPayouts(session.actorRef, prisma),
+    };
     const demo = instawardsDemoConfig() ? await readInstawardsDemo(session.actorRef) : null;
-    return NextResponse.json({ ok: true, ...desk, ...(demo ? { demo } : {}) });
+    return NextResponse.json({ ok: true, ...desk, stellar, ...(demo ? { demo } : {}) });
   } catch (error) {
     return fail(error);
   }
@@ -100,6 +125,32 @@ export async function POST(request: NextRequest) {
     const trust = configuredTrust();
     const prisma = getPrisma();
     switch (command) {
+      case "beginStellarWalletChallenge":
+        return NextResponse.json({
+          ok: true,
+          value: await beginStellarWalletChallenge(actorRef, prisma),
+        });
+      case "verifyStellarWalletOwnership":
+        return NextResponse.json({
+          ok: true,
+          value: await verifyStellarWalletOwnership(actorRef, {
+            publicAddress: String(body.publicAddress ?? ""),
+            signature: String(body.signature ?? ""),
+          }, prisma),
+        });
+      case "syncStellarProviderAssociation":
+        if (session.issuer !== PRIVY_ISSUER) throw new FanEconomyError("FORBIDDEN");
+        return NextResponse.json({
+          ok: true,
+          value: await syncStellarProviderAssociation(
+            actorRef,
+            session.subject,
+            providerDirectoryFromEnv(),
+            prisma,
+          ),
+        });
+      case "enableDelegatedStellarSigning":
+        throw new FanEconomyError("DELEGATED_SIGNING_DISABLED");
       case "ensureInstawardsDemoWallet":
       case "requestInstawardsDemoClaim": {
         if (!demo) return NextResponse.json({ ok: false, error: "UNKNOWN_COMMAND" }, { status: 400 });
@@ -131,13 +182,33 @@ export async function POST(request: NextRequest) {
             assignmentMode: body.assignmentMode === "policy-assign" ? "policy-assign" : "fan-accept",
           }),
         });
-      case "acceptMission":
+      case "acceptMission": {
+        const missionId = String(body.missionId ?? "");
+        try {
+          return NextResponse.json({
+            ok: true,
+            value: await acceptMission({ fanActorRef: actorRef, missionId }, prisma),
+          });
+        } catch (error) {
+          if (!isFanEconomyError(error) || error.code !== "ASSIGNMENT_EXISTS") throw error;
+          const assignment = await prisma.missionAssignment.findUnique({
+            where: { fanActorRef_missionId: { fanActorRef: actorRef, missionId } },
+          });
+          if (!assignment) throw error;
+          return NextResponse.json({ ok: true, value: assignment });
+        }
+      }
+      case "reconcileStellarPayout":
         return NextResponse.json({
           ok: true,
-          value: demo
-            ? await joinInstawardsDemoMission(actorRef, String(body.missionId ?? ""), prisma)
-            : await acceptMission({ fanActorRef: actorRef, missionId: String(body.missionId ?? "") }),
+          value: await reconcileStellarPayout(actorRef, String(body.payoutId ?? ""), prisma),
         });
+      case "submitStellarPayout":
+        throw new FanEconomyError("SUBMISSION_NOT_AUTHORIZED");
+      case "confirmStellarPayoutFromEvidence":
+        return confirmPayoutFromHistoricalEvidence();
+      case "reserveStellarPayout":
+        throw new FanEconomyError("PAYOUT_RESERVATION_DISABLED");
       case "submitEvidence":
         return NextResponse.json({
           ok: true,

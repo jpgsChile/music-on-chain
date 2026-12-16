@@ -398,6 +398,7 @@ async function moveReward(
     consumedUnits: string;
     releasedUnits: string;
     authorizedUnits: string;
+    reservedUnits: string;
   },
   next: { consumedUnits: bigint; releasedUnits: bigint }
 ) {
@@ -407,6 +408,7 @@ async function moveReward(
       version: reward.version,
       consumedUnits: reward.consumedUnits,
       releasedUnits: reward.releasedUnits,
+      reservedUnits: reward.reservedUnits,
     },
     data: {
       consumedUnits: next.consumedUnits.toString(),
@@ -449,6 +451,7 @@ export async function releaseReward(
       authorizedUnits: BigInt(reward.authorizedUnits),
       consumedUnits: BigInt(reward.consumedUnits),
       releasedUnits: BigInt(reward.releasedUnits),
+      reservedUnits: BigInt(reward.reservedUnits),
     });
     if (input.amount.units > left) throw new FanEconomyError("INSUFFICIENT_REMAINING");
     await moveReward(tx, reward, {
@@ -546,6 +549,7 @@ export async function redeemReward(
         authorizedUnits: BigInt(reward.authorizedUnits),
         consumedUnits: BigInt(reward.consumedUnits),
         releasedUnits: BigInt(reward.releasedUnits),
+        reservedUnits: BigInt(reward.reservedUnits),
       });
       if (input.amount.units > left) throw new FanEconomyError("INSUFFICIENT_REMAINING");
       const release = await tx.musicRelease.findUnique({ where: { id: input.releaseId } });
@@ -735,6 +739,7 @@ export async function artistDesk(artistActorRef: string, client: PrismaClient = 
                       authorizedUnits: BigInt(assignment.reward.authorizedUnits),
                       consumedUnits: BigInt(assignment.reward.consumedUnits),
                       releasedUnits: BigInt(assignment.reward.releasedUnits),
+                      reservedUnits: BigInt(assignment.reward.reservedUnits),
                     }),
                     assignment.reward.scale,
                     assignment.reward.asset
@@ -765,13 +770,23 @@ export async function fanDesk(
       );
     }
   }
-  const remainingOf = (row: { assignmentId: string; authorizedUnits: string; consumedUnits: string; releasedUnits: string }) =>
-    protocolRemaining.get(row.assignmentId) ??
-    remainingUnits({
+  const remainingOf = (row: {
+    assignmentId: string;
+    authorizedUnits: string;
+    consumedUnits: string;
+    releasedUnits: string;
+    reservedUnits: string;
+  }) => {
+    const local = remainingUnits({
       authorizedUnits: BigInt(row.authorizedUnits),
       consumedUnits: BigInt(row.consumedUnits),
       releasedUnits: BigInt(row.releasedUnits),
+      reservedUnits: BigInt(row.reservedUnits),
     });
+    const protocol = protocolRemaining.get(row.assignmentId);
+    if (protocol === undefined) return local;
+    return protocol < local ? protocol : local;
+  };
   const power = purchasingPower(
     rewards.map((row) => ({
       remainingUnits: remainingOf(row),

@@ -3,9 +3,8 @@ import type { PrismaClient } from "@prisma/client";
 import { hash, Keypair } from "@stellar/stellar-sdk";
 import { getPrisma } from "@/lib/db";
 import { remainingUnits } from "@/lib/domain/fanEconomy/amounts";
-import { FanEconomyError, isFanEconomyError } from "@/lib/domain/fanEconomy/errors";
+import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
 import { INSTAWARDS_DEMO_CLAIM_UNITS } from "./instawardsDemoConstants";
-import { acceptMission } from "./service";
 
 const DEMO_DATABASE = "/moc_instawards_demo";
 
@@ -75,20 +74,6 @@ async function requireDemoWallet(actorRef: string, prisma: PrismaClient) {
   return wallet;
 }
 
-export async function joinInstawardsDemoMission(actorRef: string, missionId: string, prisma = getPrisma()) {
-  await requireDemoWallet(actorRef, prisma);
-  try {
-    return await acceptMission({ fanActorRef: actorRef, missionId }, prisma);
-  } catch (error) {
-    if (!isFanEconomyError(error) || error.code !== "ASSIGNMENT_EXISTS") throw error;
-    const assignment = await prisma.missionAssignment.findUnique({
-      where: { fanActorRef_missionId: { fanActorRef: actorRef, missionId } },
-    });
-    if (!assignment) throw error;
-    return assignment;
-  }
-}
-
 // The recording demonstrates a single fixed request per entitlement, as in Week 1.
 // It records a simulated pending claim and never changes the product balance or submits a tx.
 export async function requestInstawardsDemoClaim(actorRef: string, entitlementId: string, prisma = getPrisma()) {
@@ -104,6 +89,7 @@ export async function requestInstawardsDemoClaim(actorRef: string, entitlementId
     authorizedUnits: BigInt(entitlement.authorizedUnits),
     consumedUnits: BigInt(entitlement.consumedUnits),
     releasedUnits: BigInt(entitlement.releasedUnits),
+    reservedUnits: BigInt(entitlement.reservedUnits),
   });
   if (entitlement.asset !== "USDC" || entitlement.scale !== 6 || remaining < INSTAWARDS_DEMO_CLAIM_UNITS) {
     throw new FanEconomyError("DEMO_CLAIM_UNAVAILABLE");

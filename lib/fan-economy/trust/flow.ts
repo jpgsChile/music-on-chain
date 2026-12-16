@@ -155,6 +155,7 @@ export async function releaseWithTrust(
   if (input.amount.asset !== reward.asset || input.amount.scale !== reward.scale) {
     throw new FanEconomyError("ASSET_MISMATCH");
   }
+  if (BigInt(reward.reservedUnits) > 0n) throw new FanEconomyError("PAYOUT_RESERVATION_CONFLICT");
   await trust.bindCapability(input.fanActorRef);
   try {
     await trust.releaseReward({
@@ -290,6 +291,19 @@ export async function redeemWithTrust(
   if (!reward || reward.fanActorRef !== input.fanActorRef) throw new FanEconomyError("FORBIDDEN");
   if (input.amount.asset !== reward.asset || input.amount.scale !== reward.scale) {
     throw new FanEconomyError("ASSET_MISMATCH");
+  }
+  // This path writes to Soroban before materializing in Prisma. Product
+  // reservations stay disabled until both paths can coordinate that write.
+  if (BigInt(reward.reservedUnits) > 0n) throw new FanEconomyError("PAYOUT_RESERVATION_CONFLICT");
+  const existingRedemption = await client.redemption.findUnique({ where: { id: input.redemptionId } });
+  if (!existingRedemption) {
+    const spendable = remainingUnits({
+      authorizedUnits: BigInt(reward.authorizedUnits),
+      consumedUnits: BigInt(reward.consumedUnits),
+      releasedUnits: BigInt(reward.releasedUnits),
+      reservedUnits: BigInt(reward.reservedUnits),
+    });
+    if (input.amount.units > spendable) throw new FanEconomyError("INSUFFICIENT_REMAINING");
   }
   const prepared = await client.$transaction((tx) => distributionForRelease(tx, input.releaseId));
   const payloadHash = canonicalHash({
