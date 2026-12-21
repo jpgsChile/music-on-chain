@@ -30,6 +30,12 @@ import {
   reverseWithTrust,
 } from "@/lib/fan-economy/trust/flow";
 import { resolveReleaseCoverUrl } from "@/lib/release/coverUrl";
+import {
+  canonicalizeEvidenceUrl,
+  DIGITAL_PROMOTION_TEMPLATE,
+  isDigitalPromotionTemplate,
+  LEGACY_STATEMENT_TEMPLATE,
+} from "@/lib/fan-economy/canonicalEvidenceUrl";
 
 type Tx = Prisma.TransactionClient;
 
@@ -143,6 +149,7 @@ export async function createMission(
     criterion: string;
     maximumReward: Amount;
     assignmentMode: "fan-accept" | "policy-assign";
+    evidenceTemplate?: string;
   },
   client: PrismaClient = getPrisma()
 ) {
@@ -152,6 +159,17 @@ export async function createMission(
   if (input.maximumReward.units <= 0n) throw new FanEconomyError("INVALID_AMOUNT");
   if (input.assignmentMode !== "fan-accept" && input.assignmentMode !== "policy-assign") {
     throw new FanEconomyError("INVALID_ASSIGNMENT_MODE");
+  }
+  const evidenceTemplate =
+    input.evidenceTemplate === DIGITAL_PROMOTION_TEMPLATE
+      ? DIGITAL_PROMOTION_TEMPLATE
+      : LEGACY_STATEMENT_TEMPLATE;
+  if (
+    input.evidenceTemplate &&
+    input.evidenceTemplate !== DIGITAL_PROMOTION_TEMPLATE &&
+    input.evidenceTemplate !== LEGACY_STATEMENT_TEMPLATE
+  ) {
+    throw new FanEconomyError("INVALID_EVIDENCE_TEMPLATE");
   }
   return client.$transaction(async (tx) => {
     const campaign = await requireCampaign(tx, input.campaignId, input.artistActorRef);
@@ -171,6 +189,7 @@ export async function createMission(
         asset: input.maximumReward.asset,
         scale: input.maximumReward.scale,
         assignmentMode: input.assignmentMode,
+        evidenceTemplate,
         status: "open",
       },
     });
@@ -217,28 +236,73 @@ export async function submitEvidence(
 ) {
   const statement = input.statement.trim();
   if (!statement) throw new FanEconomyError("EVIDENCE_REQUIRED");
-  const contentHash = createHash("sha256").update(statement).digest("hex");
-  return client.$transaction(async (tx) => {
-    const assignment = await tx.missionAssignment.findUnique({ where: { id: input.assignmentId } });
+  try {
+    return await client.$transaction(async (tx) => {
+      const assignment = await tx.missionAssignment.findUnique({
+        where: { id: input.assignmentId },
+        include: { mission: true, evidence: { orderBy: { createdAt: "desc" }, take: 1 } },
+      });
+      if (!assignment || assignment.fanActorRef !== input.fanActorRef) throw new FanEconomyError("FORBIDDEN");
+
+      const promotion = isDigitalPromotionTemplate(assignment.mission.evidenceTemplate);
+      const canonicalUrl = promotion ? canonicalizeEvidenceUrl(statement) : null;
+      const locator = canonicalUrl ?? statement;
+      const contentHash = createHash("sha256").update(locator).digest("hex");
+      const existing = assignment.evidence[0] ?? null;
+
+      if (assignment.state === "evidence-submitted" && existing) {
+        const sameDelivery = promotion
+          ? existing.canonicalUrl === canonicalUrl
+          : existing.locator === statement;
+        if (sameDelivery) return existing;
+        throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
+      }
+      if (assignment.state !== "active") throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
+
+      if (canonicalUrl) {
+        const taken = await tx.evidenceRecord.findFirst({
+          where: { campaignId: assignment.mission.campaignId, canonicalUrl },
+        });
+        if (taken) throw new FanEconomyError("EVIDENCE_URL_TAKEN");
+      }
+
+      const evidence = await tx.evidenceRecord.create({
+        data: {
+          id: id("evidence"),
+          assignmentId: assignment.id,
+          submitterActorRef: input.fanActorRef,
+          contentHash,
+          // Persist the display locator so Artist/Fan UIs can show the statement or canonical URL.
+          // contentHash remains the integrity digest. Legacy rows used inline:<hash>.
+          locator,
+          campaignId: assignment.mission.campaignId,
+          canonicalUrl,
+        },
+      });
+      const moved = await tx.missionAssignment.updateMany({
+        where: { id: assignment.id, state: "active" },
+        data: { state: "evidence-submitted" },
+      });
+      if (moved.count !== 1) throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
+      return evidence;
+    });
+  } catch (error) {
+    if (!isUnique(error)) throw error;
+    const assignment = await client.missionAssignment.findUnique({
+      where: { id: input.assignmentId },
+      include: { mission: true, evidence: { orderBy: { createdAt: "desc" }, take: 1 } },
+    });
     if (!assignment || assignment.fanActorRef !== input.fanActorRef) throw new FanEconomyError("FORBIDDEN");
-    if (assignment.state !== "active") throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
-    const evidence = await tx.evidenceRecord.create({
-      data: {
-        id: id("evidence"),
-        assignmentId: assignment.id,
-        submitterActorRef: input.fanActorRef,
-        contentHash,
-        // Persist the statement in locator so Artist/Fan UIs can display it.
-        // contentHash remains the integrity digest. Legacy rows used inline:<hash>.
-        locator: statement,
-      },
-    });
-    await tx.missionAssignment.update({
-      where: { id: assignment.id },
-      data: { state: "evidence-submitted" },
-    });
-    return evidence;
-  });
+    const existing = assignment.evidence[0] ?? null;
+    if (
+      existing &&
+      isDigitalPromotionTemplate(assignment.mission.evidenceTemplate) &&
+      existing.canonicalUrl === canonicalizeEvidenceUrl(statement)
+    ) {
+      return existing;
+    }
+    throw new FanEconomyError("EVIDENCE_URL_TAKEN");
+  }
 }
 
 export async function recordVerification(
@@ -247,12 +311,15 @@ export async function recordVerification(
     assignmentId: string;
     evidenceId: string;
     outcome: "accepted" | "rejected";
+    reason?: string;
   },
   client: PrismaClient = getPrisma()
 ) {
   if (input.outcome !== "accepted" && input.outcome !== "rejected") {
     throw new FanEconomyError("INVALID_VERIFICATION");
   }
+  const reason = input.reason?.trim() ?? "";
+  if (input.outcome === "rejected" && !reason) throw new FanEconomyError("REJECTION_REASON_REQUIRED");
   return client.$transaction(async (tx) => {
     const assignment = await tx.missionAssignment.findUnique({
       where: { id: input.assignmentId },
@@ -266,6 +333,12 @@ export async function recordVerification(
     });
     const evidence = await tx.evidenceRecord.findUnique({ where: { id: input.evidenceId } });
     if (!evidence || evidence.assignmentId !== assignment.id) throw new FanEconomyError("EVIDENCE_NOT_FOUND");
+    if (assignment.state !== "evidence-submitted") throw new FanEconomyError("VERIFICATION_ALREADY_RESOLVED");
+    const moved = await tx.missionAssignment.updateMany({
+      where: { id: assignment.id, state: "evidence-submitted" },
+      data: { state: input.outcome === "accepted" ? "verified" : "rejected" },
+    });
+    if (moved.count !== 1) throw new FanEconomyError("VERIFICATION_ALREADY_RESOLVED");
     await tx.verificationRecord.updateMany({
       where: { assignmentId: assignment.id, current: true },
       data: { current: false },
@@ -279,11 +352,8 @@ export async function recordVerification(
         verifierActorRef: input.verifierActorRef,
         policyId: PILOT_VERIFICATION_POLICY_ID,
         current: input.outcome === "accepted",
+        reason: reason || null,
       },
-    });
-    await tx.missionAssignment.update({
-      where: { id: assignment.id },
-      data: { state: input.outcome === "accepted" ? "verified" : "rejected" },
     });
     await audit(tx, {
       command: "recordVerification",
@@ -291,7 +361,7 @@ export async function recordVerification(
       authority: PILOT_VERIFICATION_POLICY_ID,
       subjectId: assignment.id,
       priorState: { state: assignment.state },
-      nextState: { outcome: input.outcome, verificationId: verification.id },
+      nextState: { outcome: input.outcome, verificationId: verification.id, reason: reason || null },
     });
     return verification;
   });
@@ -717,15 +787,18 @@ export async function artistDesk(artistActorRef: string, client: PrismaClient = 
         title: mission.title,
         criterion: mission.criterion,
         assignmentMode: mission.assignmentMode,
+        evidenceTemplate: mission.evidenceTemplate,
         maximumReward: view(mission.maximumRewardUnits, mission.scale, mission.asset),
         assignments: mission.assignments.map((assignment) => {
           const evidenceRow = assignment.evidence[0] ?? null;
+          const verification = latestVerification(assignment.verifications);
           return {
             id: assignment.id,
             state: assignment.state,
             fanActorRef: assignment.fanActorRef,
             participantLabel: participantLabel(assignment.fanActorRef),
-            verification: assignment.verifications.find((row) => row.current)?.outcome ?? null,
+            verification: verification?.outcome ?? null,
+            verificationReason: verification?.reason ?? null,
             evidenceId: evidenceRow?.id ?? null,
             evidenceText: evidenceDisplayText(evidenceRow?.locator),
             reward: assignment.reward
@@ -801,7 +874,7 @@ export async function fanDesk(
   });
   const assignments = await client.missionAssignment.findMany({
     where: { fanActorRef },
-    include: { mission: { include: { campaign: true } }, reward: true, evidence: true },
+    include: { mission: { include: { campaign: true } }, reward: true, evidence: true, verifications: true },
     orderBy: { createdAt: "asc" },
   });
   const redemptions = await client.redemption.findMany({
@@ -829,6 +902,7 @@ export async function fanDesk(
         criterion: mission.criterion,
         campaignTitle: mission.campaign.title,
         artistName: names.get(mission.campaign.artistActorRef) ?? null,
+        evidenceTemplate: mission.evidenceTemplate,
         maximumReward: view(mission.maximumRewardUnits, mission.scale, mission.asset),
       })),
     assignments: assignments.map((assignment) => {
@@ -840,8 +914,11 @@ export async function fanDesk(
         state: assignment.state,
         missionTitle: assignment.mission.title,
         campaignTitle: assignment.mission.campaign.title,
+        evidenceTemplate: assignment.mission.evidenceTemplate,
         evidenceIds: assignment.evidence.map((row) => row.id),
         evidenceText: evidenceDisplayText(latestEvidence?.locator),
+        rejectionReason:
+          assignment.state === "rejected" ? latestVerification(assignment.verifications)?.reason ?? null : null,
         reward: assignment.reward
           ? {
               id: assignment.reward.id,
@@ -959,4 +1036,8 @@ function evidenceDisplayText(locator: string | null | undefined): string | null 
 function participantLabel(actorRef: string): string {
   const id = actorRef.startsWith("moc:actor:") ? actorRef.slice("moc:actor:".length) : actorRef;
   return id.slice(0, 8);
+}
+
+function latestVerification<T extends { createdAt: Date }>(rows: T[]): T | null {
+  return [...rows].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())[0] ?? null;
 }

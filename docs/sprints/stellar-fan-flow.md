@@ -6,7 +6,7 @@
 | **Dependencies** | [C-BIND/1](../C-BIND.md) · [Stellar trust-native certification](../MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Sprint index](./README.md) |
 | **Status** | Active |
 | **Owner** | Engineering |
-| **Last Updated** | 2026-12-13 |
+| **Last Updated** | 2026-12-21 |
 | **Related Documents** | [Hub](../README.md) · [Persistent ledger](../MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Privy session](../MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) |
 
 <!-- doc-id: sprints/stellar-fan-flow.md -->
@@ -18,8 +18,23 @@
 | User-owned Stellar account | Session actor, SEP-53 proof, no demo database | Valid and rejected signatures, expiry, wrong chain, cross-actor, restart | A human Privy `createWallet` / `signRawHash` session |
 | Provider association | Separate from cryptographic ownership. The server can query the authenticated Privy subject when `MOC_STELLAR_PRIVY_DIRECTORY=true` | Directory filters verified session subject and Privy embedded Stellar accounts. Metadata does not mark ownership verified | Live Privy session against the isolated development app |
 | Account and trustline | Separate read facets. Horizon must identify the Stellar Testnet, and a configured issuer identifies the USDC trustline | Missing configuration, wrong network and issuer-specific trustline | Check the reading with the live fan wallet |
-| Campaign, participation, evidence, reward | Existing fan-economy services | Week 1 campaign path and fan-economy slice | — |
+| Campaign, participation, evidence, reward | Existing fan-economy services. Week 2 adds a digital-promotion template: canonical public URL, one URL per campaign, retry of the same delivery, artist review with a rejection reason visible to the owning fan | Week 1 campaign path, fan-economy slice, and `evidenceReview` regressions | Repeat the reject-without-reason, reject-with-reason, and fan closed-participation checks at 390 px |
 | Payout reservation | Atomic `reservedUnits` on the same reward row as Apoyar música. The product rejects new reservations while submission is closed | Idempotency, concurrency with local support, cross-actor, restart. Direct Soroban writes are blocked when the reward has a pending reservation | Coordinate reservations with the Soroban write lifecycle before enabling public requests |
 | Stellar submission and reconciliation | Persistent intent stays `NOT_SUBMITTED`. Historical Testnet evidence is a different lane | Submission command rejected. Reconciliation does not read chain evidence | An authorization to submit, then a Testnet execution |
+
+## Week 2 · URL de promoción digital
+
+La plantilla `digital-promotion` valida el enlace en el servidor y no descarga la publicación. El revisor humano comprueba que el post sea público y cumpla la misión.
+
+Regla de equivalencia (`canonicalizeEvidenceUrl`):
+
+- recorta espacios y exige `http` o `https` con host
+- pasa esquema y host a minúsculas y quita el puerto por defecto
+- elimina el fragmento
+- elimina parámetros de seguimiento `utm_*`, `fbclid`, `gclid`, `dclid`, `msclkid`, `mc_cid`, `mc_eid`, `igshid` y `si`
+- conserva path y el resto de query; ordena las claves restantes
+- quita la barra final salvo en la raíz
+
+Dos entregas son la misma URL canónica dentro de una campaña. Un reintento de la misma entrega recupera el registro existente. Las misiones anteriores siguen aceptando el statement legado. El rechazo exige motivo junto al campo de esa entrega y no autoriza recompensa. El fan ve el motivo y que esa participación quedó cerrada. Prisma 7.4.0 declara el mismo índice único parcial con `partialIndexes`. La migración `20261221120000_week2_evidence_review` es aditiva y queda pendiente de revisión para cualquier entorno remoto.
 
 Artist Studio, Base settlement, navigation, and the ES/EN selector stay as they are. No migration is applied to production from this change.

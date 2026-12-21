@@ -32,14 +32,17 @@ type FanView = {
     criterion: string;
     campaignTitle: string;
     artistName: string | null;
+    evidenceTemplate?: string;
     maximumReward: Money;
   }[];
   assignments: {
     id: string;
     state: string;
     missionTitle: string;
+    evidenceTemplate?: string;
     evidenceIds: string[];
     evidenceText: string | null;
+    rejectionReason?: string | null;
     reward: {
       id: string;
       remaining: Money;
@@ -75,8 +78,21 @@ async function post(body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = await response.json();
-  if (!json.ok) throw new Error("failed");
+  if (!json.ok) {
+    const error = new Error("failed") as Error & { code?: string };
+    error.code = typeof json.error === "string" ? json.error : undefined;
+    throw error;
+  }
   return json;
+}
+
+function evidenceErrorMessage(
+  code: string | undefined,
+  copy: { evidenceUrlInvalid: string; evidenceUrlTaken: string; failed: string }
+) {
+  if (code === "EVIDENCE_URL_INVALID") return copy.evidenceUrlInvalid;
+  if (code === "EVIDENCE_URL_TAKEN") return copy.evidenceUrlTaken;
+  return copy.failed;
 }
 
 function PayoutStatus({ payout }: { payout: StellarPayoutView }) {
@@ -95,7 +111,8 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [desk, setDesk] = useState<FanView | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
-  const [statement, setStatement] = useState("");
+  const [statements, setStatements] = useState<Record<string, string>>({});
+  const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
   const [releaseId, setReleaseId] = useState("");
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
@@ -144,8 +161,23 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
 
   async function onEvidence(event: FormEvent, assignmentId: string) {
     event.preventDefault();
-    await run({ command: "submitEvidence", assignmentId, statement });
-    setStatement("");
+    setError(false);
+    setEvidenceError(null);
+    try {
+      await post({
+        command: "submitEvidence",
+        assignmentId,
+        statement: statements[assignmentId] ?? "",
+      });
+      setStatements((current) => ({ ...current, [assignmentId]: "" }));
+      await load();
+    } catch (caught) {
+      const code =
+        typeof caught === "object" && caught !== null && "code" in caught
+          ? String((caught as { code?: string }).code ?? "")
+          : undefined;
+      setEvidenceError({ assignmentId, message: evidenceErrorMessage(code, t) });
+    }
   }
 
   async function onRedeem(event: FormEvent, reward: NonNullable<FanView["assignments"][number]["reward"]>) {
@@ -259,7 +291,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
         </section>
       </div>
 
-      <section className="mb-8">
+      <section id="fan-available-missions" className="mb-8">
         <h2 className="mb-3 text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.missionsAvailable}</h2>
         {phase !== "ready" || !desk ? null : desk.missions.length === 0 ? (
           <StudioEmptyState
@@ -299,20 +331,27 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
               {assignment.state === "active" ? (
                 <>
                   {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
-                  <p className="mt-2 text-sm text-foreground/65">{t.sendEvidenceHint}</p>
+                  <p className="mt-2 text-sm text-foreground/65">
+                    {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                  </p>
                   <form onSubmit={(event) => onEvidence(event, assignment.id)} className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <input
                       className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                      aria-label={t.evidence}
-                      placeholder={t.evidence}
-                      value={statement}
-                      onChange={(event) => setStatement(event.target.value)}
+                      aria-label={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
+                      placeholder={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
+                      value={statements[assignment.id] ?? ""}
+                      onChange={(event) =>
+                        setStatements((current) => ({ ...current, [assignment.id]: event.target.value }))
+                      }
                       required
                     />
                     <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
                       {t.sendEvidence}
                     </button>
                   </form>
+                  {evidenceError?.assignmentId === assignment.id ? (
+                    <p className="mt-2 text-sm text-red-400">{evidenceError.message}</p>
+                  ) : null}
                 </>
               ) : null}
               {assignment.state === "evidence-submitted" ? (
@@ -334,7 +373,31 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 </div>
               ) : null}
               {assignment.state === "rejected" ? (
-                <p className="mt-3 text-sm text-foreground/60">{t.stateRejected}</p>
+                <div className="mt-3 space-y-2 text-sm">
+                  <p className="text-foreground/60">{t.stateRejected}</p>
+                  {assignment.rejectionReason ? (
+                    <p className="text-foreground/80">
+                      {t.rejectionReason}: {assignment.rejectionReason}
+                    </p>
+                  ) : null}
+                  <p className="text-foreground/70">{t.participationClosed}</p>
+                  {desk && desk.missions.length > 0 ? (
+                    <button
+                      type="button"
+                      className="rounded-lg border border-border px-3 py-1.5"
+                      onClick={() =>
+                        document.getElementById("fan-available-missions")?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        })
+                      }
+                    >
+                      {t.viewAvailableMissions}
+                    </button>
+                  ) : (
+                    <p className="text-foreground/60">{t.noMissionsAvailable}</p>
+                  )}
+                </div>
               ) : null}
               {assignment.reward ? (
                 <div className="mt-3 space-y-1 text-sm">

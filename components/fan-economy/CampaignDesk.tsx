@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
@@ -21,6 +21,7 @@ type Desk = {
       id: string;
       title: string;
       criterion: string;
+      evidenceTemplate?: string;
       maximumReward: Money;
       assignments: {
         id: string;
@@ -28,6 +29,7 @@ type Desk = {
         fanActorRef: string;
         participantLabel: string;
         verification: string | null;
+        verificationReason?: string | null;
         evidenceId: string | null;
         evidenceText: string | null;
         reward: { id: string; remaining: Money } | null;
@@ -48,7 +50,11 @@ async function post(body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = await response.json();
-  if (!json.ok) throw new Error("failed");
+  if (!json.ok) {
+    const error = new Error("failed") as Error & { code?: string };
+    error.code = typeof json.error === "string" ? json.error : undefined;
+    throw error;
+  }
   return json;
 }
 
@@ -62,6 +68,10 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [missionTitle, setMissionTitle] = useState("");
   const [criterion, setCriterion] = useState("");
   const [missionAmount, setMissionAmount] = useState("5");
+  const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
+  const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const load = useCallback(async () => {
     const response = await fetch("/api/fan-economy?view=artist", {
@@ -111,6 +121,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
         scale: 6,
         asset: "USDC",
         assignmentMode: "fan-accept",
+        evidenceTemplate: "digital-promotion",
       });
       setMissionTitle("");
       setCriterion("");
@@ -120,12 +131,34 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     }
   }
 
-  async function verify(assignmentId: string, evidenceId: string, outcome: "accepted" | "rejected") {
+  async function verify(
+    assignmentId: string,
+    evidenceId: string,
+    outcome: "accepted" | "rejected",
+    reason?: string
+  ) {
     setError(false);
+    setReviewError(null);
+    if (outcome === "rejected" && !reason?.trim()) {
+      setRejectErrorId(assignmentId);
+      reasonInputRefs.current[assignmentId]?.focus();
+      return;
+    }
+    setRejectErrorId(null);
     try {
-      await post({ command: "recordVerification", assignmentId, evidenceId, outcome });
+      await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
       await load();
-    } catch {
+    } catch (caught) {
+      const code =
+        typeof caught === "object" && caught !== null && "code" in caught
+          ? String((caught as { code?: string }).code ?? "")
+          : undefined;
+      if (code === "REJECTION_REASON_REQUIRED") {
+        setRejectErrorId(assignmentId);
+        reasonInputRefs.current[assignmentId]?.focus();
+        return;
+      }
+      setReviewError(t.failed);
       setError(true);
     }
   }
@@ -164,7 +197,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
         </p>
       ) : <TestnetProof story="artist" />}
       {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
-      {phase === "error" || error ? <p className="mb-4 text-sm text-red-400">{t.failed}</p> : null}
+      {phase === "error" || error ? <p className="mb-4 text-sm text-red-400">{reviewError ?? t.failed}</p> : null}
       <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-3">
         <input
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -266,23 +299,72 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                                 )}
                               </div>
                             ) : null}
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {assignment.state === "rejected" && assignment.verificationReason ? (
+                              <p className="mt-2 text-foreground/70">
+                                {t.rejectionReason}: {assignment.verificationReason}
+                              </p>
+                            ) : null}
+                            <div className="mt-3 flex flex-col gap-2">
                               {assignment.evidenceId && assignment.state === "evidence-submitted" ? (
                                 <>
                                   <button
                                     type="button"
-                                    className="rounded-lg bg-accent px-3 py-1.5 text-background"
+                                    className="self-start rounded-lg bg-accent px-3 py-1.5 text-background"
                                     onClick={() => verify(assignment.id, assignment.evidenceId!, "accepted")}
                                   >
                                     {t.verifyEvidence}
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="rounded-lg border border-border px-3 py-1.5"
-                                    onClick={() => verify(assignment.id, assignment.evidenceId!, "rejected")}
-                                  >
-                                    {t.reject}
-                                  </button>
+                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                                    <div className="min-w-0 flex-1">
+                                      <input
+                                        ref={(node) => {
+                                          reasonInputRefs.current[assignment.id] = node;
+                                        }}
+                                        id={`reject-reason-${assignment.id}`}
+                                        className="w-full rounded-lg border border-border bg-background px-3 py-1.5"
+                                        aria-label={t.rejectReasonPlaceholder}
+                                        aria-invalid={rejectErrorId === assignment.id}
+                                        aria-describedby={
+                                          rejectErrorId === assignment.id
+                                            ? `reject-reason-error-${assignment.id}`
+                                            : undefined
+                                        }
+                                        placeholder={t.rejectReasonPlaceholder}
+                                        value={rejectReason[assignment.id] ?? ""}
+                                        onChange={(event) => {
+                                          const value = event.target.value;
+                                          setRejectReason((current) => ({
+                                            ...current,
+                                            [assignment.id]: value,
+                                          }));
+                                          if (rejectErrorId === assignment.id) setRejectErrorId(null);
+                                        }}
+                                      />
+                                      {rejectErrorId === assignment.id ? (
+                                        <p
+                                          id={`reject-reason-error-${assignment.id}`}
+                                          className="mt-1 text-sm text-red-400"
+                                          role="alert"
+                                        >
+                                          {t.rejectReasonRequired}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="rounded-lg border border-border px-3 py-1.5"
+                                      onClick={() =>
+                                        verify(
+                                          assignment.id,
+                                          assignment.evidenceId!,
+                                          "rejected",
+                                          rejectReason[assignment.id] ?? ""
+                                        )
+                                      }
+                                    >
+                                      {t.reject}
+                                    </button>
+                                  </div>
                                 </>
                               ) : null}
                               {assignment.state === "verified" && !assignment.reward ? (
