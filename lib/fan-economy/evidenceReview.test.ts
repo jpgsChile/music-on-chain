@@ -101,6 +101,26 @@ describe("Week 2 evidence review", { timeout: 30_000 }, () => {
     expect(retry.id).toBe(first.id);
     expect(await prisma.evidenceRecord.count()).toBe(1);
 
+    await recordVerification(
+      {
+        verifierActorRef: ARTIST,
+        assignmentId: assignment.id,
+        evidenceId: first.id,
+        outcome: "accepted",
+      },
+      prisma
+    );
+    const retryAfterAccept = await submitEvidence(
+      { fanActorRef: FAN, assignmentId: assignment.id, statement: `${POST}?utm_source=retry` },
+      prisma
+    );
+    expect(retryAfterAccept.id).toBe(first.id);
+    expect((await prisma.missionAssignment.findUnique({ where: { id: assignment.id } }))?.state).toBe(
+      "verified"
+    );
+    expect(await prisma.evidenceRecord.count()).toBe(1);
+    expect(await prisma.verificationRecord.count({ where: { assignmentId: assignment.id } })).toBe(1);
+
     const other = await acceptMission({ fanActorRef: OTHER_FAN, missionId: mission.id }, prisma);
     await expect(
       submitEvidence(
@@ -183,6 +203,23 @@ describe("Week 2 evidence review", { timeout: 30_000 }, () => {
     const desk = await fanDesk(FAN, prisma);
     expect(desk.assignments[0]?.state).toBe("rejected");
     expect(desk.assignments[0]?.rejectionReason).toBe("El enlace no es público");
+    const retryAfterReject = await submitEvidence(
+      { fanActorRef: FAN, assignmentId: assignment.id, statement: POST },
+      prisma
+    );
+    expect(retryAfterReject.id).toBe(evidence.id);
+    const afterRetry = await fanDesk(FAN, prisma);
+    expect(afterRetry.assignments[0]?.state).toBe("rejected");
+    expect(afterRetry.assignments[0]?.rejectionReason).toBe("El enlace no es público");
+    await expect(
+      submitEvidence(
+        { fanActorRef: FAN, assignmentId: assignment.id, statement: "https://social.example/posts/other" },
+        prisma
+      )
+    ).rejects.toMatchObject({ code: "ASSIGNMENT_NOT_ACTIVE" });
+    expect((await prisma.missionAssignment.findUnique({ where: { id: assignment.id } }))?.state).toBe(
+      "rejected"
+    );
     await expect(
       authorizeReward(
         { artistActorRef: ARTIST, assignmentId: assignment.id, amount: { units: 5_000_000n, ...USDC } },

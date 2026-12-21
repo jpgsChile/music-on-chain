@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
+import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -113,6 +114,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [error, setError] = useState(false);
   const [statements, setStatements] = useState<Record<string, string>>({});
   const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
+  const [evidenceReloadId, setEvidenceReloadId] = useState<string | null>(null);
   const [releaseId, setReleaseId] = useState("");
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
@@ -163,20 +165,31 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     event.preventDefault();
     setError(false);
     setEvidenceError(null);
+    setEvidenceReloadId(null);
+    const outcome = await submitEvidenceThenReload({
+      submit: async () => {
+        await post({
+          command: "submitEvidence",
+          assignmentId,
+          statement: statements[assignmentId] ?? "",
+        });
+      },
+      reload: () => load(),
+    });
+    if (!outcome.ok) {
+      setEvidenceError({ assignmentId, message: evidenceErrorMessage(outcome.code, t) });
+      return;
+    }
+    setStatements((current) => ({ ...current, [assignmentId]: "" }));
+    if (!outcome.reloaded) setEvidenceReloadId(assignmentId);
+  }
+
+  async function refreshEvidenceStatus() {
     try {
-      await post({
-        command: "submitEvidence",
-        assignmentId,
-        statement: statements[assignmentId] ?? "",
-      });
-      setStatements((current) => ({ ...current, [assignmentId]: "" }));
       await load();
-    } catch (caught) {
-      const code =
-        typeof caught === "object" && caught !== null && "code" in caught
-          ? String((caught as { code?: string }).code ?? "")
-          : undefined;
-      setEvidenceError({ assignmentId, message: evidenceErrorMessage(code, t) });
+      setEvidenceReloadId(null);
+    } catch {
+      // Keep the saved confirmation until the desk can refresh.
     }
   }
 
@@ -328,7 +341,20 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           {desk?.assignments.map((assignment) => (
             <article key={assignment.id} className="rounded-2xl border border-border bg-background/80 p-4">
               <p className="font-medium">{assignment.missionTitle}</p>
-              {assignment.state === "active" ? (
+              {evidenceReloadId === assignment.id ? (
+                <div className="mt-3 space-y-2 text-sm" role="status">
+                  <p className="font-medium text-foreground/90">{t.evidenceSaved}</p>
+                  <p className="text-foreground/60">{t.evidenceSavedReload}</p>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-border px-3 py-1.5"
+                    onClick={() => void refreshEvidenceStatus()}
+                  >
+                    {t.refreshStatus}
+                  </button>
+                </div>
+              ) : null}
+              {assignment.state === "active" && evidenceReloadId !== assignment.id ? (
                 <>
                   {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
                   <p className="mt-2 text-sm text-foreground/65">

@@ -249,14 +249,14 @@ export async function submitEvidence(
       const locator = canonicalUrl ?? statement;
       const contentHash = createHash("sha256").update(locator).digest("hex");
       const existing = assignment.evidence[0] ?? null;
-
-      if (assignment.state === "evidence-submitted" && existing) {
-        const sameDelivery = promotion
+      const sameDelivery = existing
+        ? promotion
           ? existing.canonicalUrl === canonicalUrl
-          : existing.locator === statement;
-        if (sameDelivery) return existing;
-        throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
-      }
+          : existing.locator === statement
+        : false;
+
+      // An identical retry returns the stored delivery and leaves any review decision unchanged.
+      if (existing && sameDelivery) return existing;
       if (assignment.state !== "active") throw new FanEconomyError("ASSIGNMENT_NOT_ACTIVE");
 
       if (canonicalUrl) {
@@ -294,13 +294,13 @@ export async function submitEvidence(
     });
     if (!assignment || assignment.fanActorRef !== input.fanActorRef) throw new FanEconomyError("FORBIDDEN");
     const existing = assignment.evidence[0] ?? null;
-    if (
-      existing &&
-      isDigitalPromotionTemplate(assignment.mission.evidenceTemplate) &&
-      existing.canonicalUrl === canonicalizeEvidenceUrl(statement)
-    ) {
-      return existing;
-    }
+    const promotion = isDigitalPromotionTemplate(assignment.mission.evidenceTemplate);
+    const sameDelivery = existing
+      ? promotion
+        ? existing.canonicalUrl === canonicalizeEvidenceUrl(statement)
+        : existing.locator === statement
+      : false;
+    if (existing && sameDelivery) return existing;
     throw new FanEconomyError("EVIDENCE_URL_TAKEN");
   }
 }
