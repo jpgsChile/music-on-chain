@@ -1,7 +1,12 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { decimalToUnits, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
+import { formatMoney } from "@/lib/domain/fanEconomy/display";
+import {
+  CAMPAIGN_CREATE_MONEY,
+  moneyCommandFields,
+  registeredCampaignMoney,
+} from "@/lib/fan-economy/campaignMoney";
 import { getTranslations } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
@@ -30,6 +35,8 @@ type Desk = {
         participantLabel: string;
         verification: string | null;
         verificationReason?: string | null;
+        verificationAt?: string | null;
+        verifierActorRef?: string | null;
         evidenceId: string | null;
         evidenceText: string | null;
         reward: { id: string; remaining: Money } | null;
@@ -38,8 +45,8 @@ type Desk = {
   }[];
 };
 
-function dollars(money: Money) {
-  return `$${unitsToDecimal(money.units, money.scale)}`;
+function moneyLabel(money: Money) {
+  return formatMoney(money.units, money.scale, money.asset);
 }
 
 async function post(body: Record<string, unknown>) {
@@ -59,7 +66,8 @@ async function post(body: Record<string, unknown>) {
 }
 
 export default function CampaignDesk({ instawardsDemo = false }: { instawardsDemo?: boolean }) {
-  const t = getTranslations(useLocale()).studio.fanEconomy;
+  const locale = useLocale();
+  const t = getTranslations(locale).studio.fanEconomy;
   const [desk, setDesk] = useState<Desk | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
@@ -71,6 +79,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const load = useCallback(async () => {
@@ -98,8 +107,8 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     event.preventDefault();
     setError(false);
     try {
-      const units = decimalToUnits(amount, 6);
-      await post({ command: "createCampaign", title, units: units.toString(), scale: 6, asset: "USDC" });
+      const money = moneyCommandFields(amount, CAMPAIGN_CREATE_MONEY);
+      await post({ command: "createCampaign", title, ...money });
       setTitle("");
       await load();
     } catch {
@@ -107,19 +116,17 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     }
   }
 
-  async function onMission(event: FormEvent, campaignId: string) {
+  async function onMission(event: FormEvent, campaign: Desk["campaigns"][number]) {
     event.preventDefault();
     setError(false);
     try {
-      const units = decimalToUnits(missionAmount, 6);
+      const money = moneyCommandFields(missionAmount, registeredCampaignMoney(campaign));
       await post({
         command: "createMission",
-        campaignId,
+        campaignId: campaign.id,
         title: missionTitle,
         criterion,
-        units: units.toString(),
-        scale: 6,
-        asset: "USDC",
+        ...money,
         assignmentMode: "fan-accept",
         evidenceTemplate: "digital-promotion",
       });
@@ -139,6 +146,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   ) {
     setError(false);
     setReviewError(null);
+    setReviewNotice(null);
     if (outcome === "rejected" && !reason?.trim()) {
       setRejectErrorId(assignmentId);
       reasonInputRefs.current[assignmentId]?.focus();
@@ -147,6 +155,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     setRejectErrorId(null);
     try {
       await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
+      setReviewNotice(outcome === "rejected" ? t.stateRejected : t.approvedRewardPending);
       await load();
     } catch (caught) {
       const code =
@@ -191,13 +200,123 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   return (
     <div>
       <StudioPageHeader eyebrow={t.artistEyebrow} title={t.artistTitle} subtitle={t.artistSubtitle} />
+      {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
+      {phase === "error" || error ? (
+        <div className="mb-4">
+          <p className="text-sm text-red-400">{reviewError ?? t.failed}</p>
+          {phase === "error" ? (
+            <button
+              type="button"
+              className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm"
+              onClick={() => {
+                setPhase("loading");
+                setError(false);
+                load().catch(() => setPhase("error"));
+              }}
+            >
+              {t.refreshStatus}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {reviewNotice ? (
+        <p className="mb-4 text-sm text-foreground/80" role="status">
+          {reviewNotice}
+        </p>
+      ) : null}
+      {phase === "ready" && desk
+        ? (() => {
+            const pending = desk.campaigns.flatMap((campaign) =>
+              campaign.missions.flatMap((mission) =>
+                mission.assignments
+                  .filter((assignment) => assignment.evidenceId && assignment.state === "evidence-submitted")
+                  .map((assignment) => ({ campaign, mission, assignment }))
+              )
+            );
+            if (pending.length === 0) return null;
+            return (
+              <section className="mb-8 space-y-3">
+                <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.pendingReview}</h2>
+                {pending.map(({ campaign, mission, assignment }) => (
+                  <article key={assignment.id} className="rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm">
+                    <p className="text-xs uppercase tracking-wide text-foreground/45">{campaign.title}</p>
+                    <p className="mt-1 font-medium">{mission.title}</p>
+                    <p className="mt-2 text-xs uppercase tracking-wide text-foreground/45">{t.participant}</p>
+                    <p className="font-medium break-all">{assignment.participantLabel}</p>
+                    {assignment.evidenceText ? (
+                      <div className="mt-2">
+                        <p className="text-xs uppercase tracking-wide text-foreground/45">{t.evidence}</p>
+                        <EvidenceBody text={assignment.evidenceText} openLabel={t.openEvidenceLink} />
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-foreground/55">{t.evidenceUnavailable}</p>
+                    )}
+                    <div className="mt-3 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        className="self-start rounded-lg bg-accent px-3 py-1.5 text-background"
+                        onClick={() => verify(assignment.id, assignment.evidenceId!, "accepted")}
+                      >
+                        {t.verifyEvidence}
+                      </button>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                        <div className="min-w-0 flex-1">
+                          <label className="block text-sm" htmlFor={`reject-reason-${assignment.id}`}>
+                            <span className="mb-1 block text-foreground/70">{t.rejectReasonPlaceholder}</span>
+                            <input
+                              ref={(node) => {
+                                reasonInputRefs.current[assignment.id] = node;
+                              }}
+                              id={`reject-reason-${assignment.id}`}
+                              className="w-full rounded-lg border border-border bg-background px-3 py-1.5"
+                              aria-invalid={rejectErrorId === assignment.id}
+                              aria-describedby={
+                                rejectErrorId === assignment.id ? `reject-reason-error-${assignment.id}` : undefined
+                              }
+                              placeholder={t.rejectReasonPlaceholder}
+                              value={rejectReason[assignment.id] ?? ""}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                setRejectReason((current) => ({
+                                  ...current,
+                                  [assignment.id]: value,
+                                }));
+                                if (rejectErrorId === assignment.id) setRejectErrorId(null);
+                              }}
+                            />
+                          </label>
+                          {rejectErrorId === assignment.id ? (
+                            <p
+                              id={`reject-reason-error-${assignment.id}`}
+                              className="mt-1 text-sm text-red-400"
+                              role="alert"
+                            >
+                              {t.rejectReasonRequired}
+                            </p>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-border px-3 py-1.5 sm:mt-6"
+                          onClick={() =>
+                            verify(assignment.id, assignment.evidenceId!, "rejected", rejectReason[assignment.id] ?? "")
+                          }
+                        >
+                          {t.reject}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </section>
+            );
+          })()
+        : null}
       {instawardsDemo ? (
         <p className="mb-4 rounded-lg border border-border px-4 py-3 text-sm text-foreground/70">
           {t.instawardsDemo.artistNotice}
         </p>
-      ) : <TestnetProof story="artist" />}
-      {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
-      {phase === "error" || error ? <p className="mb-4 text-sm text-red-400">{reviewError ?? t.failed}</p> : null}
+      ) : null}
       <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-3">
         <input
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -207,15 +326,25 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           onChange={(event) => setTitle(event.target.value)}
           required
         />
-        <input
-          className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          aria-label={t.amount}
-          placeholder={t.amount}
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          required
-        />
-        <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background" type="submit">
+        <label className="block text-sm" htmlFor="campaign-total">
+          <span className="mb-1 block text-foreground/70">{t.campaignTotal}</span>
+          <span className="flex items-center gap-2">
+            <input
+              id="campaign-total"
+              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              inputMode="decimal"
+              aria-describedby="campaign-budget-hint"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              required
+            />
+            <span className="shrink-0 text-sm font-medium">{CAMPAIGN_CREATE_MONEY.asset}</span>
+          </span>
+          <span id="campaign-budget-hint" className="mt-1 block text-xs text-foreground/55">
+            {t.campaignBudgetHint}
+          </span>
+        </label>
+        <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background sm:self-end" type="submit">
           {t.createCampaign}
         </button>
       </form>
@@ -232,12 +361,12 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 </span>
               </div>
               <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Stat label={t.committed} value={dollars(campaign.committed)} />
-                <Stat label={t.standing} value={dollars(campaign.standing)} />
-                <Stat label={t.availableToAuthorize} value={dollars(campaign.availableToAuthorize)} />
+                <Stat label={t.campaignTotal} value={moneyLabel(campaign.committed)} />
+                <Stat label={t.standing} value={moneyLabel(campaign.standing)} />
+                <Stat label={t.availableToAuthorize} value={moneyLabel(campaign.availableToAuthorize)} />
                 <Stat label={t.missionCount} value={String(campaign.missions.length)} />
               </dl>
-              <form onSubmit={(event) => onMission(event, campaign.id)} className="mt-5 grid gap-2 sm:grid-cols-4">
+              <form onSubmit={(event) => onMission(event, campaign)} className="mt-5 grid gap-2 sm:grid-cols-4">
                 <input
                   className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                   aria-label={t.missionTitle}
@@ -254,15 +383,21 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                   onChange={(event) => setCriterion(event.target.value)}
                   required
                 />
-                <input
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                  aria-label={t.amount}
-                  placeholder={t.amount}
-                  value={missionAmount}
-                  onChange={(event) => setMissionAmount(event.target.value)}
-                  required
-                />
-                <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
+                <label className="block text-sm" htmlFor={`mission-max-${campaign.id}`}>
+                  <span className="mb-1 block text-foreground/70">{t.maxPerParticipation}</span>
+                  <span className="flex items-center gap-2">
+                    <input
+                      id={`mission-max-${campaign.id}`}
+                      className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                      inputMode="decimal"
+                      value={missionAmount}
+                      onChange={(event) => setMissionAmount(event.target.value)}
+                      required
+                    />
+                    <span className="shrink-0 text-sm font-medium">{registeredCampaignMoney(campaign).asset}</span>
+                  </span>
+                </label>
+                <button className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end" type="submit">
                   {t.createMission}
                 </button>
               </form>
@@ -277,7 +412,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                       <h3 className="font-medium">{mission.title}</h3>
                       <p className="mt-1 text-sm text-foreground/65">{mission.criterion}</p>
                       <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                        <Stat label={t.maxReward} value={dollars(mission.maximumReward)} />
+                        <Stat label={t.maxPerParticipation} value={moneyLabel(mission.maximumReward)} />
                         <Stat label={t.participants} value={String(mission.assignments.length)} />
                         <Stat label={t.pendingVerify} value={String(pending)} />
                         <Stat label={t.rewardsAuthorized} value={String(authorized)} />
@@ -304,68 +439,16 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                                 {t.rejectionReason}: {assignment.verificationReason}
                               </p>
                             ) : null}
+                            {assignment.verificationAt ? (
+                              <p className="mt-1 text-xs text-foreground/50">
+                                {t.reviewedByArtist}
+                                {" · "}
+                                {new Date(assignment.verificationAt).toLocaleString(locale)}
+                              </p>
+                            ) : null}
                             <div className="mt-3 flex flex-col gap-2">
                               {assignment.evidenceId && assignment.state === "evidence-submitted" ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="self-start rounded-lg bg-accent px-3 py-1.5 text-background"
-                                    onClick={() => verify(assignment.id, assignment.evidenceId!, "accepted")}
-                                  >
-                                    {t.verifyEvidence}
-                                  </button>
-                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                                    <div className="min-w-0 flex-1">
-                                      <input
-                                        ref={(node) => {
-                                          reasonInputRefs.current[assignment.id] = node;
-                                        }}
-                                        id={`reject-reason-${assignment.id}`}
-                                        className="w-full rounded-lg border border-border bg-background px-3 py-1.5"
-                                        aria-label={t.rejectReasonPlaceholder}
-                                        aria-invalid={rejectErrorId === assignment.id}
-                                        aria-describedby={
-                                          rejectErrorId === assignment.id
-                                            ? `reject-reason-error-${assignment.id}`
-                                            : undefined
-                                        }
-                                        placeholder={t.rejectReasonPlaceholder}
-                                        value={rejectReason[assignment.id] ?? ""}
-                                        onChange={(event) => {
-                                          const value = event.target.value;
-                                          setRejectReason((current) => ({
-                                            ...current,
-                                            [assignment.id]: value,
-                                          }));
-                                          if (rejectErrorId === assignment.id) setRejectErrorId(null);
-                                        }}
-                                      />
-                                      {rejectErrorId === assignment.id ? (
-                                        <p
-                                          id={`reject-reason-error-${assignment.id}`}
-                                          className="mt-1 text-sm text-red-400"
-                                          role="alert"
-                                        >
-                                          {t.rejectReasonRequired}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className="rounded-lg border border-border px-3 py-1.5"
-                                      onClick={() =>
-                                        verify(
-                                          assignment.id,
-                                          assignment.evidenceId!,
-                                          "rejected",
-                                          rejectReason[assignment.id] ?? ""
-                                        )
-                                      }
-                                    >
-                                      {t.reject}
-                                    </button>
-                                  </div>
-                                </>
+                                <p className="text-foreground/70">{t.pendingReview}</p>
                               ) : null}
                               {assignment.state === "verified" && !assignment.reward ? (
                                 <button
@@ -388,6 +471,11 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           ))}
         </div>
       ) : null}
+      {instawardsDemo ? null : (
+        <div className="mt-8">
+          <TestnetProof story="artist" />
+        </div>
+      )}
     </div>
   );
 }

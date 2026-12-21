@@ -89,10 +89,27 @@ async function post(body: Record<string, unknown>) {
 
 function evidenceErrorMessage(
   code: string | undefined,
-  copy: { evidenceUrlInvalid: string; evidenceUrlTaken: string; failed: string }
+  copy: {
+    evidenceUrlInvalid: string;
+    evidenceUrlTaken: string;
+    evidenceUnavailableMission: string;
+    evidenceSessionRequired: string;
+    evidenceForbidden: string;
+    failed: string;
+  }
 ) {
   if (code === "EVIDENCE_URL_INVALID") return copy.evidenceUrlInvalid;
   if (code === "EVIDENCE_URL_TAKEN") return copy.evidenceUrlTaken;
+  if (code === "ASSIGNMENT_NOT_ACTIVE") return copy.evidenceUnavailableMission;
+  if (code === "FORBIDDEN") return copy.evidenceForbidden;
+  if (
+    code === "UNAUTHENTICATED" ||
+    code === "UNBOUND_SUBJECT" ||
+    code === "BINDING_REVOKED" ||
+    code === "SESSION_ACTOR_MISMATCH"
+  ) {
+    return copy.evidenceSessionRequired;
+  }
   return copy.failed;
 }
 
@@ -275,34 +292,19 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   return (
     <div>
       <StudioPageHeader eyebrow={t.fanEyebrow} title={t.fanTitle} subtitle={t.fanSubtitle} />
-      <StellarFanPanel stellar={desk?.stellar ?? null} onChanged={load} />
-      {instawardsDemo ? (
-        <p className="mb-8 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
-      ) : (
-        <TestnetProof story="fan" />
-      )}
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
-        <p className="mb-4 text-sm text-red-400">{t.failed}</p>
+        <div className="mb-4">
+          <p className="text-sm text-red-400">{t.failed}</p>
+          <button
+            type="button"
+            className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm"
+            onClick={() => void load().catch(() => undefined)}
+          >
+            {t.refreshStatus}
+          </button>
+        </div>
       ) : null}
-
-      <div className="mb-8 grid gap-4 md:grid-cols-2">
-        {earned?.reward ? (
-          <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
-            <p className="text-xs uppercase tracking-[0.16em] text-foreground/55">{t.rewardEarned}</p>
-            <p className="mt-2 text-4xl font-semibold tracking-tight">
-              {dollars(earned.reward.authorized.units, earned.reward.authorized.scale)}
-            </p>
-          </section>
-        ) : null}
-        <section className="rounded-2xl border border-accent/40 bg-accent/10 p-6">
-          <p className="text-xs uppercase tracking-[0.16em] text-foreground/55">{t.available}</p>
-          <p className="mt-2 text-4xl font-semibold tracking-tight">
-            {power ? dollars(power.units, power.scale) : "$0"}
-          </p>
-          {!power ? <p className="mt-2 text-sm text-foreground/60">{t.emptyPower}</p> : null}
-        </section>
-      </div>
 
       <section id="fan-available-missions" className="mb-8">
         <h2 className="mb-3 text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.missionsAvailable}</h2>
@@ -321,6 +323,10 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 <p className="mt-2 text-sm text-foreground/65">
                   {t.requiredAction}: {mission.criterion}
                 </p>
+                <p className="mt-2 text-sm text-foreground/65">
+                  {mission.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                </p>
+                <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
                 <p className="mt-3 text-sm font-medium">{dollars(mission.maximumReward.units, mission.maximumReward.scale)}</p>
                 <button
                   type="button"
@@ -360,29 +366,43 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   <p className="mt-2 text-sm text-foreground/65">
                     {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
                   </p>
+                  <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
                   <form onSubmit={(event) => onEvidence(event, assignment.id)} className="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <input
-                      className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                      aria-label={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
-                      placeholder={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
-                      value={statements[assignment.id] ?? ""}
-                      onChange={(event) =>
-                        setStatements((current) => ({ ...current, [assignment.id]: event.target.value }))
-                      }
-                      required
-                    />
-                    <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
+                    <label className="flex-1 text-sm">
+                      <span className="mb-1 block text-foreground/70">
+                        {assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
+                      </span>
+                      <input
+                        id={`evidence-${assignment.id}`}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                        aria-invalid={evidenceError?.assignmentId === assignment.id}
+                        aria-describedby={
+                          evidenceError?.assignmentId === assignment.id
+                            ? `evidence-error-${assignment.id}`
+                            : undefined
+                        }
+                        placeholder={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
+                        value={statements[assignment.id] ?? ""}
+                        onChange={(event) =>
+                          setStatements((current) => ({ ...current, [assignment.id]: event.target.value }))
+                        }
+                        required
+                      />
+                    </label>
+                    <button className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end" type="submit">
                       {t.sendEvidence}
                     </button>
                   </form>
                   {evidenceError?.assignmentId === assignment.id ? (
-                    <p className="mt-2 text-sm text-red-400">{evidenceError.message}</p>
+                    <p id={`evidence-error-${assignment.id}`} className="mt-2 text-sm text-red-400" role="alert">
+                      {evidenceError.message}
+                    </p>
                   ) : null}
                 </>
               ) : null}
               {assignment.state === "evidence-submitted" ? (
-                <div className="mt-3 space-y-1 text-sm">
-                  <p className="font-medium text-foreground/90">{t.evidenceSubmitted}</p>
+                <div className="mt-3 space-y-1 text-sm" role="status">
+                  <p className="font-medium text-foreground/90">{t.evidenceSubmittedInReview}</p>
                   <p className="text-foreground/60">{t.evidenceAwaitingReview}</p>
                   {assignment.evidenceText ? (
                     <div className="mt-2">
@@ -393,9 +413,8 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 </div>
               ) : null}
               {assignment.state === "verified" && !assignment.reward ? (
-                <div className="mt-3 space-y-1 text-sm">
-                  <p className="font-medium text-foreground/90">{t.participationVerified}</p>
-                  <p className="text-foreground/60">{t.awaitingRewardAuthorization}</p>
+                <div className="mt-3 space-y-1 text-sm" role="status">
+                  <p className="font-medium text-foreground/90">{t.approvedRewardPending}</p>
                 </div>
               ) : null}
               {assignment.state === "rejected" ? (
@@ -426,8 +445,8 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 </div>
               ) : null}
               {assignment.reward ? (
-                <div className="mt-3 space-y-1 text-sm">
-                  <p className="font-medium text-emerald-300">{t.rewardEarned}</p>
+                <div className="mt-3 space-y-1 text-sm" role="status">
+                  <p className="font-medium text-emerald-300">{t.stateRewardAuthorized}</p>
                   <p className="text-lg font-semibold">
                     {dollars(assignment.reward.authorized.units, assignment.reward.authorized.scale)}
                   </p>
@@ -439,6 +458,26 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
             </article>
           ))}
         </section>
+      ) : null}
+
+      {phase === "ready" && desk ? (
+        <div className="mb-8 grid gap-4 md:grid-cols-2">
+          {earned?.reward ? (
+            <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
+              <p className="text-xs uppercase tracking-[0.16em] text-foreground/55">{t.rewardEarned}</p>
+              <p className="mt-2 text-4xl font-semibold tracking-tight">
+                {dollars(earned.reward.authorized.units, earned.reward.authorized.scale)}
+              </p>
+            </section>
+          ) : null}
+          <section className="rounded-2xl border border-accent/40 bg-accent/10 p-6">
+            <p className="text-xs uppercase tracking-[0.16em] text-foreground/55">{t.available}</p>
+            <p className="mt-2 text-4xl font-semibold tracking-tight">
+              {power ? dollars(power.units, power.scale) : "$0"}
+            </p>
+            {!power ? <p className="mt-2 text-sm text-foreground/60">{t.emptyPower}</p> : null}
+          </section>
+        </div>
       ) : null}
 
       {!instawardsDemo && earned?.reward ? (
@@ -499,6 +538,15 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           )}
         </section>
       ) : null}
+
+      <div className="mt-8">
+        <StellarFanPanel stellar={desk?.stellar ?? null} onChanged={load} />
+        {instawardsDemo ? (
+          <p className="mb-8 text-sm text-foreground/70">{demoCopy.fanNotice}</p>
+        ) : (
+          <TestnetProof story="fan" />
+        )}
+      </div>
 
       {supportGroups.length > 0 ? (
         <section className="mt-8">

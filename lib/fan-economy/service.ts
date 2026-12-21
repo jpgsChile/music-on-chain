@@ -799,6 +799,8 @@ export async function artistDesk(artistActorRef: string, client: PrismaClient = 
             participantLabel: participantLabel(assignment.fanActorRef),
             verification: verification?.outcome ?? null,
             verificationReason: verification?.reason ?? null,
+            verificationAt: verification?.createdAt.toISOString() ?? null,
+            verifierActorRef: verification?.verifierActorRef ?? null,
             evidenceId: evidenceRow?.id ?? null,
             evidenceText: evidenceDisplayText(evidenceRow?.locator),
             reward: assignment.reward

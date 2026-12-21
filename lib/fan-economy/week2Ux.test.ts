@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { getTranslations } from "@/lib/i18n";
+
+describe("Week 2 evidence review UX", () => {
+  it("puts fan missions before the Stellar account panel", () => {
+    const fan = readFileSync("components/fan-economy/SupportMusic.tsx", "utf8");
+    expect(fan.indexOf('id="fan-available-missions"')).toBeGreaterThan(-1);
+    expect(fan.indexOf('id="fan-available-missions"')).toBeLessThan(fan.indexOf("<StellarFanPanel"));
+    expect(fan.indexOf("{t.myMissions}")).toBeLessThan(fan.indexOf("<StellarFanPanel"));
+    expect(fan).toContain("t.evidenceSubmittedInReview");
+    expect(fan).toContain("t.approvedRewardPending");
+    expect(fan).toContain("evidence-error-");
+  });
+
+  it("announces review, approval, and reward states in Spanish and English", () => {
+    const es = getTranslations("es").studio.fanEconomy;
+    const en = getTranslations("en").studio.fanEconomy;
+    expect(es.sendEvidenceUrlHint).toBe("Pega el enlace público de tu publicación");
+    expect(es.evidenceSubmittedInReview).toBe("Evidencia enviada · En revisión");
+    expect(es.verifyEvidence).toBe("Aprobar evidencia");
+    expect(es.reject).toBe("Rechazar con motivo");
+    expect(es.approvedRewardPending).toBe("Aprobada · Recompensa pendiente");
+    expect(es.stateRewardAuthorized).toBe("Recompensa autorizada");
+    expect(es.authorize).toBe("Autorizar recompensa");
+    expect(en.sendEvidenceUrlHint).toBe("Paste the public link to your post");
+    expect(en.evidenceSubmittedInReview).toBe("Evidence submitted · In review");
+    expect(en.verifyEvidence).toBe("Approve evidence");
+    expect(en.reject).toBe("Reject with reason");
+    expect(en.approvedRewardPending).toBe("Approved · Reward pending");
+    expect(en.stateRewardAuthorized).toBe("Reward authorized");
+    expect(en.authorize).toBe("Authorize reward");
+  });
+
+  it("opens the artist desk on the pending evidence queue", () => {
+    const artist = readFileSync("components/fan-economy/CampaignDesk.tsx", "utf8");
+    expect(artist.indexOf("{t.pendingReview}")).toBeGreaterThan(-1);
+    expect(artist.indexOf("{t.pendingReview}")).toBeLessThan(artist.indexOf("<TestnetProof"));
+    expect(artist).toContain("t.rejectReasonRequired");
+    expect(artist).toContain("t.verifyEvidence");
+    expect(artist).toContain("t.reject");
+    expect(artist).toContain("t.authorize");
+    expect(artist).toContain("t.approvedRewardPending");
+    expect(artist).toContain("t.reviewedByArtist");
+    expect(artist).toContain("assignment.verificationAt");
+  });
+});
