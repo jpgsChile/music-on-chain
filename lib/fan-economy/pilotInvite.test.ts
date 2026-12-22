@@ -254,4 +254,33 @@ describe("Week 2 pilot invite and quota", { timeout: 30_000 }, () => {
     expect(artist[0]?.seatEstimate).toBe(2);
     expect(JSON.stringify(await fanDesk(FAN, prisma))).not.toContain("invitedByActorRef");
   });
+
+  it("enables RLS on invite tables and keeps the backend able to invite and seat a fan", async () => {
+    const prisma = await db();
+    const rls = await prisma.$queryRaw<Array<{ relname: string; relrowsecurity: boolean }>>`
+      SELECT c.relname, c.relrowsecurity
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname IN ('CampaignInvite', 'CampaignSeat')
+      ORDER BY c.relname
+    `;
+    expect(rls).toEqual([
+      { relname: "CampaignInvite", relrowsecurity: true },
+      { relname: "CampaignSeat", relrowsecurity: true },
+    ]);
+    const publicGrants = await prisma.$queryRaw<Array<{ table_name: string; grantee: string }>>`
+      SELECT table_name, grantee
+      FROM information_schema.role_table_grants
+      WHERE table_schema = 'public'
+        AND table_name IN ('CampaignInvite', 'CampaignSeat')
+        AND grantee IN ('PUBLIC', 'anon', 'authenticated')
+    `;
+    expect(publicGrants).toEqual([]);
+
+    const { campaign, missions } = await inviteCampaign(prisma, { title: "Pilot RLS", seatLimit: 1 });
+    await inviteCampaignFan({ artistActorRef: ARTIST, campaignId: campaign.id, fanActorRef: FAN }, prisma);
+    const assignment = await acceptMission({ fanActorRef: FAN, missionId: missions[0].id }, prisma);
+    expect(await prisma.campaignInvite.count({ where: { campaignId: campaign.id } })).toBe(1);
+    expect(await prisma.campaignSeat.count({ where: { campaignId: campaign.id, assignmentId: assignment.id } })).toBe(1);
+  });
 });

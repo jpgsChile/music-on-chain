@@ -206,6 +206,10 @@ Run `npx prisma migrate deploy` and `npm run dev`. Open Music On Chain in two br
 
 Use the existing language selector to record in English or Spanish. The local recording uses a synthetic wallet proof and records a pending claim without submitting a blockchain transaction.
 
+### Record the Instawards Week 2 product path
+
+Week 2 records the product flow with two Privy test actors on local QA. The path is: invited fan, accept, send a public link, artist approve or reject with a reason, fan sees the result. The Week 1 simulated-wallet demo stays a separate lane. Public payout send stays closed. The matrix of what is on screen, covered by tests, and still open lives in [`docs/sprints/stellar-fan-flow.md`](docs/sprints/stellar-fan-flow.md).
+
 ### Live Testnet materialization
 
 Advanced. Requires server-side signing secrets. Not part of this quick start.
