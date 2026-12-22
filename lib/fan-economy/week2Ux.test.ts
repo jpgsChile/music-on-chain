@@ -47,12 +47,17 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("inviteCampaignFan");
     expect(artist).toContain("reviewEvidenceOnce");
     expect(artist).toContain("tryClaimReview");
+    expect(artist).toContain("mergeReviewQueue");
     expect(artist).toContain('id="pending-review"');
     expect(artist).toContain("scrollIntoView");
     expect(artist).toContain("disabled={reviewingId !== null}");
     expect(artist).toContain("t.reviewSaving");
+    expect(artist).toContain("t.approvedRewardPending");
+    expect(artist).toContain("t.authorizingReward");
     expect(getTranslations("es").studio.fanEconomy.reviewSaving).toBe("Guardando decisión");
     expect(getTranslations("en").studio.fanEconomy.reviewSaving).toBe("Saving decision");
+    expect(getTranslations("es").studio.fanEconomy.authorizingReward).toBe("Autorizando…");
+    expect(getTranslations("en").studio.fanEconomy.authorizingReward).toBe("Authorizing…");
   });
 
   it("shows remaining pilot seats and an actionable last-seat message", () => {

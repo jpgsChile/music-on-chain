@@ -1,8 +1,10 @@
-export type ReviewLock = { current: string | null };
+import { tryClaimAction, type ActionLock } from "./actionLock";
+
+export type ReviewLock = ActionLock;
 
 export type ReviewActionOutcome =
   | { ok: true; ignored: true }
-  | { ok: true; ignored: false; assignmentId: string }
+  | { ok: true; ignored: false; assignmentId: string; reloaded: boolean }
   | { ok: false; ignored: false; assignmentId: string; code?: string };
 
 function errorCode(caught: unknown): string | undefined {
@@ -15,9 +17,7 @@ function errorCode(caught: unknown): string | undefined {
 
 /** Claim the review on the first press, before any await. */
 export function tryClaimReview(lock: ReviewLock, assignmentId: string): boolean {
-  if (lock.current) return false;
-  lock.current = assignmentId;
-  return true;
+  return tryClaimAction(lock, assignmentId);
 }
 
 /** The first press owns the review. Later presses wait until that decision finishes. */
@@ -36,10 +36,15 @@ export async function reviewEvidenceOnce(input: {
   }
   try {
     await input.submit();
-    await input.reload();
-    return { ok: true, ignored: false, assignmentId: input.assignmentId };
   } catch (caught) {
+    input.lock.current = null;
     return { ok: false, ignored: false, assignmentId: input.assignmentId, code: errorCode(caught) };
+  }
+  try {
+    await input.reload();
+    return { ok: true, ignored: false, assignmentId: input.assignmentId, reloaded: true };
+  } catch {
+    return { ok: true, ignored: false, assignmentId: input.assignmentId, reloaded: false };
   } finally {
     input.lock.current = null;
   }

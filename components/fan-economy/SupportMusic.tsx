@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
+import { tryClaimAction } from "@/lib/fan-economy/actionLock";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
 import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
 import { orderFanAssignments } from "@/lib/fan-economy/missionOrder";
@@ -160,6 +161,9 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [statements, setStatements] = useState<Record<string, string>>({});
   const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
   const [evidenceReloadId, setEvidenceReloadId] = useState<string | null>(null);
+  const [evidenceSavedId, setEvidenceSavedId] = useState<string | null>(null);
+  const [sendingEvidenceId, setSendingEvidenceId] = useState<string | null>(null);
+  const sendingEvidenceLock = useRef<string | null>(null);
   const focusAssignmentId = useRef<string | null>(null);
   const focusedAssignment = useRef(false);
   const [releaseId, setReleaseId] = useState("");
@@ -245,6 +249,8 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     setError(false);
     setEvidenceError(null);
     setEvidenceReloadId(null);
+    if (!tryClaimAction(sendingEvidenceLock, assignmentId)) return;
+    setSendingEvidenceId(assignmentId);
     const outcome = await submitEvidenceThenReload({
       submit: async () => {
         await post({
@@ -255,11 +261,14 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       },
       reload: () => load(),
     });
+    sendingEvidenceLock.current = null;
+    setSendingEvidenceId(null);
     if (!outcome.ok) {
       setEvidenceError({ assignmentId, message: evidenceErrorMessage(outcome.code, t) });
       return;
     }
     setStatements((current) => ({ ...current, [assignmentId]: "" }));
+    setEvidenceSavedId(assignmentId);
     if (!outcome.reloaded) setEvidenceReloadId(assignmentId);
   }
 
@@ -267,6 +276,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     try {
       await load();
       setEvidenceReloadId(null);
+      setEvidenceSavedId(null);
     } catch {
       // Keep the saved confirmation until the desk can refresh.
     }
@@ -473,20 +483,26 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   {t.missionAccepted}
                 </p>
               ) : null}
-              {evidenceReloadId === assignment.id ? (
+              {evidenceReloadId === assignment.id || (evidenceSavedId === assignment.id && assignment.state === "active") ? (
                 <div className="mt-3 space-y-2 text-sm" role="status">
                   <p className="font-medium text-foreground/90">{t.evidenceSaved}</p>
-                  <p className="text-foreground/60">{t.evidenceSavedReload}</p>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-border px-3 py-1.5"
-                    onClick={() => void refreshEvidenceStatus()}
-                  >
-                    {t.refreshStatus}
-                  </button>
+                  {evidenceReloadId === assignment.id ? (
+                    <>
+                      <p className="text-foreground/60">{t.evidenceSavedReload}</p>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-border px-3 py-1.5"
+                        onClick={() => void refreshEvidenceStatus()}
+                      >
+                        {t.refreshStatus}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-foreground/60">{t.evidenceSubmittedInReview}</p>
+                  )}
                 </div>
               ) : null}
-              {assignment.state === "active" && evidenceReloadId !== assignment.id ? (
+              {assignment.state === "active" && evidenceReloadId !== assignment.id && evidenceSavedId !== assignment.id ? (
                 <>
                   {accepted?.assignmentId === assignment.id ? null : (
                     <>
@@ -513,14 +529,20 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                         }
                         placeholder={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
                         value={statements[assignment.id] ?? ""}
+                        disabled={sendingEvidenceId !== null}
                         onChange={(event) =>
                           setStatements((current) => ({ ...current, [assignment.id]: event.target.value }))
                         }
                         required
                       />
                     </label>
-                    <button className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end" type="submit">
-                      {t.sendEvidence}
+                    <button
+                      className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60 sm:self-end"
+                      type="submit"
+                      disabled={sendingEvidenceId !== null}
+                      aria-busy={sendingEvidenceId === assignment.id}
+                    >
+                      {sendingEvidenceId === assignment.id ? t.evidenceSending : t.sendEvidence}
                     </button>
                   </form>
                   {accepted?.assignmentId === assignment.id ? (

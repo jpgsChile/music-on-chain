@@ -12,7 +12,10 @@ import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
+import { tryClaimAction, type ActionLock } from "@/lib/fan-economy/actionLock";
+import { authorizeRewardThenReload } from "@/lib/fan-economy/authorizeRewardAction";
 import { reviewEvidenceOnce, tryClaimReview } from "@/lib/fan-economy/reviewAction";
+import { mergeReviewQueue, type HeldReview } from "@/lib/fan-economy/reviewQueue";
 
 type Money = { units: string; scale: number; asset: string };
 
@@ -92,11 +95,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
-  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [heldReviews, setHeldReviews] = useState<
+    HeldReview<{
+      campaign: Desk["campaigns"][number];
+      mission: Desk["campaigns"][number]["missions"][number];
+      assignment: Desk["campaigns"][number]["missions"][number]["assignments"][number];
+    }>[]
+  >([]);
+  const [authorizingId, setAuthorizingId] = useState<string | null>(null);
+  const [authorizeNotice, setAuthorizeNotice] = useState<Record<string, { reloaded: boolean }>>({});
   const reviewingLock = useRef<string | null>(null);
+  const authorizingLock = useRef<ActionLock["current"]>(null);
+  const queueOrder = useRef<string[]>([]);
   const pendingReviewRef = useRef<HTMLElement | null>(null);
-  const deskTopRef = useRef<HTMLDivElement | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const load = useCallback(async () => {
@@ -119,13 +131,6 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       active = false;
     };
   }, [load]);
-
-  useEffect(() => {
-    if (!reviewNotice) return;
-    const queue = pendingReviewRef.current;
-    if (queue) queue.scrollIntoView({ block: "start" });
-    else deskTopRef.current?.scrollIntoView({ block: "start" });
-  }, [reviewNotice, desk]);
 
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
@@ -176,7 +181,6 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   ) {
     setError(false);
     setReviewError(null);
-    setReviewNotice(null);
     if (outcome === "rejected" && !reason?.trim()) {
       setRejectErrorId(assignmentId);
       reasonInputRefs.current[assignmentId]?.focus();
@@ -184,6 +188,14 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     }
     setRejectErrorId(null);
     if (!tryClaimReview(reviewingLock, assignmentId)) return;
+    const snapshot = desk?.campaigns
+      .flatMap((campaign) =>
+        campaign.missions.flatMap((mission) =>
+          mission.assignments
+            .filter((assignment) => assignment.id === assignmentId)
+            .map((assignment) => ({ campaign, mission, assignment }))
+        )
+      )[0];
     setReviewingId(assignmentId);
     const outcomeResult = await reviewEvidenceOnce({
       assignmentId,
@@ -200,11 +212,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       return;
     }
     setReviewingId(null);
-    if (outcomeResult.ok) {
-      setReviewNotice(outcome === "rejected" ? t.stateRejected : t.approvedRewardPending);
+    if (outcomeResult.ok && snapshot) {
+      setHeldReviews((current) => [
+        ...current.filter((row) => row.assignmentId !== assignmentId),
+        {
+          assignmentId,
+          outcome,
+          reason: reason ?? null,
+          reloaded: outcomeResult.reloaded,
+          item: snapshot,
+        },
+      ]);
       return;
     }
-    if (outcomeResult.code === "REJECTION_REASON_REQUIRED") {
+    if (!outcomeResult.ok && outcomeResult.code === "REJECTION_REASON_REQUIRED") {
       setRejectErrorId(assignmentId);
       reasonInputRefs.current[assignmentId]?.focus();
       return;
@@ -213,19 +234,54 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     setError(true);
   }
 
+  async function refreshReviewStatus(assignmentId: string) {
+    try {
+      await load();
+      setHeldReviews((current) =>
+        current.map((row) => (row.assignmentId === assignmentId ? { ...row, reloaded: true } : row))
+      );
+    } catch {
+      // Keep the decision on the card until the desk can refresh.
+    }
+  }
+
   async function authorize(assignmentId: string, money: Money) {
     setError(false);
-    try {
-      await post({
-        command: "authorizeReward",
-        assignmentId,
-        units: money.units,
-        scale: money.scale,
-        asset: money.asset,
-      });
-      await load();
-    } catch {
+    if (!tryClaimAction(authorizingLock, assignmentId)) return;
+    setAuthorizingId(assignmentId);
+    const outcome = await authorizeRewardThenReload({
+      submit: async () => {
+        await post({
+          command: "authorizeReward",
+          assignmentId,
+          units: money.units,
+          scale: money.scale,
+          asset: money.asset,
+        });
+      },
+      reload: () => load(),
+    });
+    authorizingLock.current = null;
+    setAuthorizingId(null);
+    if (!outcome.ok) {
       setError(true);
+      return;
+    }
+    setAuthorizeNotice((current) => ({
+      ...current,
+      [assignmentId]: { reloaded: outcome.reloaded },
+    }));
+  }
+
+  async function refreshAuthorizeStatus(assignmentId: string) {
+    try {
+      await load();
+      setAuthorizeNotice((current) => ({
+        ...current,
+        [assignmentId]: { reloaded: true },
+      }));
+    } catch {
+      // Keep the authorization confirmation until the desk can refresh.
     }
   }
 
@@ -239,7 +295,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   }
 
   return (
-    <div ref={deskTopRef}>
+    <div>
       <StudioPageHeader eyebrow={t.artistEyebrow} title={t.artistTitle} subtitle={t.artistSubtitle} />
       {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
       {phase === "error" || error ? (
@@ -260,11 +316,6 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           ) : null}
         </div>
       ) : null}
-      {reviewNotice ? (
-        <p className="mb-4 text-sm text-foreground/80" role="status">
-          {reviewNotice}
-        </p>
-      ) : null}
       {phase === "ready" && desk
         ? (() => {
             const pending = desk.campaigns.flatMap((campaign) =>
@@ -274,7 +325,9 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                   .map((assignment) => ({ campaign, mission, assignment }))
               )
             );
-            if (pending.length === 0) return null;
+            const queue = mergeReviewQueue(pending, heldReviews, queueOrder.current);
+            queueOrder.current = queue.order;
+            if (queue.cards.length === 0) return null;
             return (
               <section
                 id="pending-review"
@@ -282,7 +335,9 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 className="mb-8 scroll-mt-24 space-y-3"
               >
                 <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.pendingReview}</h2>
-                {pending.map(({ campaign, mission, assignment }) => (
+                {queue.cards.map((card) => {
+                  const { campaign, mission, assignment } = card.item;
+                  return (
                   <article
                     key={assignment.id}
                     id={`pending-review-${assignment.id}`}
@@ -300,6 +355,30 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                     ) : (
                       <p className="mt-2 text-foreground/55">{t.evidenceUnavailable}</p>
                     )}
+                    {card.kind === "held" ? (
+                      <div className="mt-3 space-y-2" role="status">
+                        <p className="font-medium text-foreground/90">
+                          {card.held.outcome === "rejected" ? t.stateRejected : t.approvedRewardPending}
+                        </p>
+                        {card.held.outcome === "rejected" && card.held.reason ? (
+                          <p className="text-foreground/70">
+                            {t.rejectionReason}: {card.held.reason}
+                          </p>
+                        ) : null}
+                        {card.held.reloaded ? null : (
+                          <>
+                            <p className="text-foreground/60">{t.reviewSavedReload}</p>
+                            <button
+                              type="button"
+                              className="rounded-lg border border-border px-3 py-1.5"
+                              onClick={() => void refreshReviewStatus(assignment.id)}
+                            >
+                              {t.refreshStatus}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : (
                     <div className="mt-3 flex flex-col gap-2">
                       <button
                         type="button"
@@ -365,8 +444,10 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                         </button>
                       </div>
                     </div>
+                    )}
                   </article>
-                ))}
+                  );
+                })}
               </section>
             );
           })()
@@ -572,15 +653,33 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                               {assignment.evidenceId && assignment.state === "evidence-submitted" ? (
                                 <p className="text-foreground/70">{t.pendingReview}</p>
                               ) : null}
-                              {assignment.state === "verified" && !assignment.reward ? (
-                                <button
-                                  type="button"
-                                  className="rounded-lg bg-accent px-3 py-1.5 text-background"
-                                  onClick={() => authorize(assignment.id, mission.maximumReward)}
-                                >
-                                  {t.authorize}
-                                </button>
-                              ) : null}
+                              {authorizeNotice[assignment.id] ? (
+                              <div className="space-y-2" role="status">
+                                <p className="font-medium text-foreground/90">{t.stateRewardAuthorized}</p>
+                                {authorizeNotice[assignment.id]?.reloaded ? null : (
+                                  <>
+                                    <p className="text-foreground/60">{t.rewardSavedReload}</p>
+                                    <button
+                                      type="button"
+                                      className="rounded-lg border border-border px-3 py-1.5"
+                                      onClick={() => void refreshAuthorizeStatus(assignment.id)}
+                                    >
+                                      {t.refreshStatus}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            ) : assignment.state === "verified" && !assignment.reward ? (
+                              <button
+                                type="button"
+                                className="rounded-lg bg-accent px-3 py-1.5 text-background disabled:opacity-60"
+                                disabled={authorizingId !== null}
+                                aria-busy={authorizingId === assignment.id}
+                                onClick={() => authorize(assignment.id, mission.maximumReward)}
+                              >
+                                {authorizingId === assignment.id ? t.authorizingReward : t.authorize}
+                              </button>
+                            ) : null}
                             </div>
                           </div>
                         ))}

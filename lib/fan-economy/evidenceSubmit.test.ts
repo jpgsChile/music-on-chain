@@ -49,10 +49,14 @@ describe("evidence submit and reload", () => {
     const en = getTranslations("en").studio.fanEconomy;
     expect(fan).toContain("submitEvidenceThenReload");
     expect(fan).toContain("t.evidenceSaved");
+    expect(fan).toContain("t.evidenceSending");
     expect(fan).toContain("t.refreshStatus");
+    expect(fan).toContain("tryClaimAction");
     expect(es.evidenceSaved).toBe("Evidencia guardada");
+    expect(es.evidenceSending).toBe("Enviando…");
     expect(es.refreshStatus).toBe("Actualizar estado");
     expect(en.evidenceSaved).toBe("Evidence saved");
+    expect(en.evidenceSending).toBe("Sending…");
     expect(en.refreshStatus).toBe("Update status");
   });
 });
