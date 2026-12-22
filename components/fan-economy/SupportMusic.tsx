@@ -3,7 +3,10 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
+import { tryClaimAction } from "@/lib/fan-economy/actionLock";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
+import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
+import { orderFanAssignments } from "@/lib/fan-economy/missionOrder";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -35,10 +38,15 @@ type FanView = {
     artistName: string | null;
     evidenceTemplate?: string;
     maximumReward: Money;
+    accessMode?: string;
+    seatLimit?: number | null;
+    seatsRemaining?: number | null;
+    seatsExhausted?: boolean;
   }[];
   assignments: {
     id: string;
     state: string;
+    createdAt?: string;
     missionTitle: string;
     evidenceTemplate?: string;
     evidenceIds: string[];
@@ -87,6 +95,20 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
+function seatsCopy(template: string, remaining: number, limit: number) {
+  return template.replace("{remaining}", String(remaining)).replace("{limit}", String(limit));
+}
+
+function acceptErrorMessage(
+  code: string | undefined,
+  copy: { campaignFull: string; notInvited: string; campaignAlreadyJoined: string; failed: string }
+) {
+  if (code === "CAMPAIGN_FULL") return copy.campaignFull;
+  if (code === "NOT_INVITED") return copy.notInvited;
+  if (code === "CAMPAIGN_ALREADY_JOINED") return copy.campaignAlreadyJoined;
+  return copy.failed;
+}
+
 function evidenceErrorMessage(
   code: string | undefined,
   copy: {
@@ -129,9 +151,22 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [desk, setDesk] = useState<FanView | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
+  const [acceptError, setAcceptError] = useState<{ missionId: string; message: string } | null>(null);
+  const [accepted, setAccepted] = useState<{
+    assignmentId: string;
+    missionTitle: string;
+    evidenceTemplate?: string;
+  } | null>(null);
+  const [acceptReloadPending, setAcceptReloadPending] = useState(false);
   const [statements, setStatements] = useState<Record<string, string>>({});
   const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
   const [evidenceReloadId, setEvidenceReloadId] = useState<string | null>(null);
+  const [evidenceSavedId, setEvidenceSavedId] = useState<string | null>(null);
+  const [sendingEvidenceId, setSendingEvidenceId] = useState<string | null>(null);
+  const sendingEvidenceLock = useRef<string | null>(null);
+  const savedEvidenceIds = useRef(new Set<string>());
+  const focusAssignmentId = useRef<string | null>(null);
+  const focusedAssignment = useRef(false);
   const [releaseId, setReleaseId] = useState("");
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
@@ -168,13 +203,45 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     };
   }, [load]);
 
-  async function run(body: Record<string, unknown>) {
+  function requestAcceptedFocus(assignmentId: string) {
+    focusAssignmentId.current = assignmentId;
+    focusedAssignment.current = false;
+  }
+
+  async function onAccept(mission: FanView["missions"][number]) {
     setError(false);
+    setAcceptError(null);
+    const outcome = await acceptMissionThenReload({
+      accept: async () => {
+        const json = await post({ command: "acceptMission", missionId: mission.id });
+        return json.value;
+      },
+      reload: () => load(),
+    });
+    if (!outcome.ok) {
+      setAcceptError({ missionId: mission.id, message: acceptErrorMessage(outcome.code, t) });
+      return;
+    }
+    setAccepted({
+      assignmentId: outcome.assignmentId,
+      missionTitle: mission.title,
+      evidenceTemplate: mission.evidenceTemplate,
+    });
+    if (outcome.reloaded) {
+      setAcceptReloadPending(false);
+      requestAcceptedFocus(outcome.assignmentId);
+      return;
+    }
+    setAcceptReloadPending(true);
+  }
+
+  async function refreshAcceptedStatus() {
     try {
-      await post(body);
       await load();
+      setAcceptReloadPending(false);
+      if (accepted) requestAcceptedFocus(accepted.assignmentId);
     } catch {
-      setError(true);
+      // Keep the accepted confirmation until the desk can refresh.
     }
   }
 
@@ -183,6 +250,9 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     setError(false);
     setEvidenceError(null);
     setEvidenceReloadId(null);
+    if (savedEvidenceIds.current.has(assignmentId)) return;
+    if (!tryClaimAction(sendingEvidenceLock, assignmentId)) return;
+    setSendingEvidenceId(assignmentId);
     const outcome = await submitEvidenceThenReload({
       submit: async () => {
         await post({
@@ -191,20 +261,31 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           statement: statements[assignmentId] ?? "",
         });
       },
+      onSaved: () => {
+        savedEvidenceIds.current.add(assignmentId);
+        setEvidenceSavedId(assignmentId);
+      },
       reload: () => load(),
     });
     if (!outcome.ok) {
+      sendingEvidenceLock.current = null;
+      setSendingEvidenceId(null);
       setEvidenceError({ assignmentId, message: evidenceErrorMessage(outcome.code, t) });
       return;
     }
+    savedEvidenceIds.current.add(assignmentId);
     setStatements((current) => ({ ...current, [assignmentId]: "" }));
+    setEvidenceSavedId(assignmentId);
     if (!outcome.reloaded) setEvidenceReloadId(assignmentId);
+    sendingEvidenceLock.current = null;
+    setSendingEvidenceId(null);
   }
 
   async function refreshEvidenceStatus() {
     try {
       await load();
       setEvidenceReloadId(null);
+      setEvidenceSavedId(null);
     } catch {
       // Keep the saved confirmation until the desk can refresh.
     }
@@ -287,7 +368,24 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           amountUnits: supportAmountUnits,
         })
       : false;
-  const hasAssignments = (desk?.assignments.length ?? 0) > 0;
+  const deskAssignments = desk?.assignments ?? [];
+  const visibleAssignments = orderFanAssignments(deskAssignments, accepted?.assignmentId);
+  const pendingAccepted =
+    accepted && !deskAssignments.some((assignment) => assignment.id === accepted.assignmentId)
+      ? accepted
+      : null;
+  const hasAssignments = deskAssignments.length > 0 || pendingAccepted !== null;
+
+  useEffect(() => {
+    const assignmentId = focusAssignmentId.current;
+    if (!assignmentId || focusedAssignment.current || acceptReloadPending) return;
+    const heading = document.getElementById(`assignment-heading-${assignmentId}`);
+    if (!(heading instanceof HTMLElement)) return;
+    heading.focus();
+    heading.scrollIntoView({ block: "nearest" });
+    focusedAssignment.current = true;
+    focusAssignmentId.current = null;
+  }, [desk, accepted, acceptReloadPending]);
 
   return (
     <div>
@@ -328,13 +426,27 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 </p>
                 <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
                 <p className="mt-3 text-sm font-medium">{dollars(mission.maximumReward.units, mission.maximumReward.scale)}</p>
+                {mission.accessMode === "invite" && mission.seatLimit != null ? (
+                  <p className="mt-2 text-sm text-foreground/70">
+                    {mission.seatsExhausted
+                      ? t.seatsExhausted
+                      : seatsCopy(t.seatsRemaining, mission.seatsRemaining ?? 0, mission.seatLimit)}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-                  onClick={() => void run({ command: "acceptMission", missionId: mission.id })}
+                  disabled={mission.seatsExhausted === true}
+                  aria-describedby={acceptError?.missionId === mission.id ? `accept-error-${mission.id}` : undefined}
+                  onClick={() => void onAccept(mission)}
                 >
-                  {t.participate}
+                  {mission.seatsExhausted ? t.seatsExhausted : t.participate}
                 </button>
+                {acceptError?.missionId === mission.id ? (
+                  <p id={`accept-error-${mission.id}`} className="mt-2 text-sm text-red-400" role="alert">
+                    {acceptError.message}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -344,29 +456,72 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       {hasAssignments ? (
         <section className="mb-8 space-y-4">
           <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.myMissions}</h2>
-          {desk?.assignments.map((assignment) => (
+          {pendingAccepted ? (
+            <article className="rounded-2xl border border-border bg-background/80 p-4">
+              <h3
+                id={`assignment-heading-${pendingAccepted.assignmentId}`}
+                tabIndex={-1}
+                className="font-medium focus:outline focus:outline-2 focus:outline-accent"
+              >
+                {pendingAccepted.missionTitle}
+              </h3>
+              <div className="mt-3 space-y-2 text-sm" role="status">
+                <p className="font-medium text-foreground/90">{t.missionAccepted}</p>
+                <p className="text-foreground/60">{t.missionAcceptedReload}</p>
+                <button
+                  type="button"
+                  className="rounded-lg border border-border px-3 py-1.5"
+                  onClick={() => void refreshAcceptedStatus()}
+                >
+                  {t.refreshStatus}
+                </button>
+              </div>
+            </article>
+          ) : null}
+          {visibleAssignments.map((assignment) => (
             <article key={assignment.id} className="rounded-2xl border border-border bg-background/80 p-4">
-              <p className="font-medium">{assignment.missionTitle}</p>
-              {evidenceReloadId === assignment.id ? (
+              <h3
+                id={`assignment-heading-${assignment.id}`}
+                tabIndex={-1}
+                className="font-medium focus:outline focus:outline-2 focus:outline-accent"
+              >
+                {assignment.missionTitle}
+              </h3>
+              {accepted?.assignmentId === assignment.id ? (
+                <p className="mt-2 text-sm font-medium text-foreground/90" role="status">
+                  {t.missionAccepted}
+                </p>
+              ) : null}
+              {evidenceReloadId === assignment.id || (evidenceSavedId === assignment.id && assignment.state === "active") ? (
                 <div className="mt-3 space-y-2 text-sm" role="status">
                   <p className="font-medium text-foreground/90">{t.evidenceSaved}</p>
-                  <p className="text-foreground/60">{t.evidenceSavedReload}</p>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-border px-3 py-1.5"
-                    onClick={() => void refreshEvidenceStatus()}
-                  >
-                    {t.refreshStatus}
-                  </button>
+                  {evidenceReloadId === assignment.id ? (
+                    <>
+                      <p className="text-foreground/60">{t.evidenceSavedReload}</p>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-border px-3 py-1.5"
+                        onClick={() => void refreshEvidenceStatus()}
+                      >
+                        {t.refreshStatus}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-foreground/60">{t.evidenceSubmittedInReview}</p>
+                  )}
                 </div>
               ) : null}
-              {assignment.state === "active" && evidenceReloadId !== assignment.id ? (
+              {assignment.state === "active" && evidenceReloadId !== assignment.id && evidenceSavedId !== assignment.id ? (
                 <>
-                  {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
-                  <p className="mt-2 text-sm text-foreground/65">
-                    {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
-                  </p>
-                  <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                  {accepted?.assignmentId === assignment.id ? null : (
+                    <>
+                      {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
+                      <p className="mt-2 text-sm text-foreground/65">
+                        {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                      </p>
+                      <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                    </>
+                  )}
                   <form onSubmit={(event) => onEvidence(event, assignment.id)} className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <label className="flex-1 text-sm">
                       <span className="mb-1 block text-foreground/70">
@@ -383,16 +538,30 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                         }
                         placeholder={assignment.evidenceTemplate === "digital-promotion" ? t.evidenceUrl : t.evidence}
                         value={statements[assignment.id] ?? ""}
+                        disabled={sendingEvidenceId !== null}
                         onChange={(event) =>
                           setStatements((current) => ({ ...current, [assignment.id]: event.target.value }))
                         }
                         required
                       />
                     </label>
-                    <button className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end" type="submit">
-                      {t.sendEvidence}
+                    <button
+                      className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60 sm:self-end"
+                      type="submit"
+                      disabled={sendingEvidenceId !== null}
+                      aria-busy={sendingEvidenceId === assignment.id}
+                    >
+                      {sendingEvidenceId === assignment.id ? t.evidenceSending : t.sendEvidence}
                     </button>
                   </form>
+                  {accepted?.assignmentId === assignment.id ? (
+                    <>
+                      <p className="mt-2 text-sm text-foreground/65">
+                        {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                      </p>
+                      <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                    </>
+                  ) : null}
                   {evidenceError?.assignmentId === assignment.id ? (
                     <p id={`evidence-error-${assignment.id}`} className="mt-2 text-sm text-red-400" role="alert">
                       {evidenceError.message}

@@ -15,12 +15,14 @@ function errorCode(caught: unknown): string | undefined {
 export async function submitEvidenceThenReload(input: {
   submit: () => Promise<void>;
   reload: () => Promise<void>;
+  onSaved?: () => void;
 }): Promise<EvidenceSubmitOutcome> {
   try {
     await input.submit();
   } catch (caught) {
     return { ok: false, code: errorCode(caught) };
   }
+  input.onSaved?.();
   try {
     await input.reload();
     return { ok: true, reloaded: true };

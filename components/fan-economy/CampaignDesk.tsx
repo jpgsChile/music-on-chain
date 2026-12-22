@@ -12,6 +12,10 @@ import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
+import { tryClaimAction, type ActionLock } from "@/lib/fan-economy/actionLock";
+import { authorizeRewardThenReload } from "@/lib/fan-economy/authorizeRewardAction";
+import { reviewEvidenceOnce, tryClaimReview } from "@/lib/fan-economy/reviewAction";
+import { mergeReviewQueue, type HeldReview } from "@/lib/fan-economy/reviewQueue";
 
 type Money = { units: string; scale: number; asset: string };
 
@@ -22,6 +26,12 @@ type Desk = {
     committed: Money;
     standing: Money;
     availableToAuthorize: Money;
+    accessMode?: string;
+    seatLimit?: number | null;
+    seatsTaken?: number;
+    seatsRemaining?: number | null;
+    inviteCount?: number;
+    seatEstimate?: number | null;
     missions: {
       id: string;
       title: string;
@@ -47,6 +57,10 @@ type Desk = {
 
 function moneyLabel(money: Money) {
   return formatMoney(money.units, money.scale, money.asset);
+}
+
+function seatsCopy(template: string, remaining: number, limit: number) {
+  return template.replace("{remaining}", String(remaining)).replace("{limit}", String(limit));
 }
 
 async function post(body: Record<string, unknown>) {
@@ -76,11 +90,31 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [missionTitle, setMissionTitle] = useState("");
   const [criterion, setCriterion] = useState("");
   const [missionAmount, setMissionAmount] = useState("5");
+  const [seatLimit, setSeatLimit] = useState("");
+  const [inviteFan, setInviteFan] = useState<Record<string, string>>({});
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
-  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [heldReviews, setHeldReviews] = useState<
+    HeldReview<{
+      campaign: Desk["campaigns"][number];
+      mission: Desk["campaigns"][number]["missions"][number];
+      assignment: Desk["campaigns"][number]["missions"][number]["assignments"][number];
+    }>[]
+  >([]);
+  const [authorizingId, setAuthorizingId] = useState<string | null>(null);
+  const [authorizeNotice, setAuthorizeNotice] = useState<Record<string, { reloaded: boolean }>>({});
+  const reviewingLock = useRef<string | null>(null);
+  const authorizingLock = useRef<ActionLock["current"]>(null);
+  const heldReviewIds = useRef(new Set<string>());
+  const authorizedIds = useRef(new Set<string>());
+  const queueOrder = useRef<string[]>([]);
+  const pendingReviewRef = useRef<HTMLElement | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingCardHeights = useRef<Record<string, number>>({});
+  const openedPendingQueue = useRef(false);
+  const focusedHeldKey = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/fan-economy?view=artist", {
@@ -103,13 +137,39 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     };
   }, [load]);
 
+  useEffect(() => {
+    if (phase !== "ready" || openedPendingQueue.current) return;
+    const section = document.getElementById("pending-review");
+    if (!section) return;
+    openedPendingQueue.current = true;
+    section.scrollIntoView({ block: "start" });
+  }, [phase, desk]);
+
+  useEffect(() => {
+    const latest = heldReviews[heldReviews.length - 1];
+    if (!latest) return;
+    const key = `${latest.assignmentId}:${latest.reloaded ? "ready" : "saved"}`;
+    if (focusedHeldKey.current === key) return;
+    focusedHeldKey.current = key;
+    document.getElementById(`review-status-${latest.assignmentId}`)?.focus();
+    document
+      .getElementById(`pending-review-${latest.assignmentId}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [heldReviews]);
+
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
     setError(false);
     try {
       const money = moneyCommandFields(amount, CAMPAIGN_CREATE_MONEY);
-      await post({ command: "createCampaign", title, ...money });
+      await post({
+        command: "createCampaign",
+        title,
+        ...money,
+        ...(seatLimit.trim() ? { accessMode: "invite", seatLimit: Number(seatLimit) } : {}),
+      });
       setTitle("");
+      setSeatLimit("");
       await load();
     } catch {
       setError(true);
@@ -146,45 +206,134 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   ) {
     setError(false);
     setReviewError(null);
-    setReviewNotice(null);
     if (outcome === "rejected" && !reason?.trim()) {
       setRejectErrorId(assignmentId);
       reasonInputRefs.current[assignmentId]?.focus();
       return;
     }
     setRejectErrorId(null);
+    if (heldReviewIds.current.has(assignmentId)) return;
+    if (!tryClaimReview(reviewingLock, assignmentId)) return;
+    const snapshot = desk?.campaigns
+      .flatMap((campaign) =>
+        campaign.missions.flatMap((mission) =>
+          mission.assignments
+            .filter((assignment) => assignment.id === assignmentId)
+            .map((assignment) => ({ campaign, mission, assignment }))
+        )
+      )[0];
+    setReviewingId(assignmentId);
+    const outcomeResult = await reviewEvidenceOnce({
+      assignmentId,
+      lock: reviewingLock,
+      held: true,
+      submit: async () => {
+        await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
+      },
+      onSaved: () => {
+        if (!snapshot) return;
+        heldReviewIds.current.add(assignmentId);
+        setHeldReviews((current) => [
+          ...current.filter((row) => row.assignmentId !== assignmentId),
+          {
+            assignmentId,
+            outcome,
+            reason: reason ?? null,
+            reloaded: true,
+            item: snapshot,
+          },
+        ]);
+      },
+      reload: () => load(),
+    });
+    if (outcomeResult.ok && outcomeResult.ignored) {
+      reviewingLock.current = null;
+      setReviewingId(null);
+      return;
+    }
+    setReviewingId(null);
+    if (outcomeResult.ok && snapshot) {
+      heldReviewIds.current.add(assignmentId);
+      setHeldReviews((current) => [
+        ...current.filter((row) => row.assignmentId !== assignmentId),
+        {
+          assignmentId,
+          outcome,
+          reason: reason ?? null,
+          reloaded: outcomeResult.reloaded,
+          item: snapshot,
+        },
+      ]);
+      return;
+    }
+    if (!outcomeResult.ok && outcomeResult.code === "REJECTION_REASON_REQUIRED") {
+      setRejectErrorId(assignmentId);
+      reasonInputRefs.current[assignmentId]?.focus();
+      return;
+    }
+    setReviewError(t.failed);
+    setError(true);
+  }
+
+  async function refreshReviewStatus(assignmentId: string) {
     try {
-      await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
-      setReviewNotice(outcome === "rejected" ? t.stateRejected : t.approvedRewardPending);
       await load();
-    } catch (caught) {
-      const code =
-        typeof caught === "object" && caught !== null && "code" in caught
-          ? String((caught as { code?: string }).code ?? "")
-          : undefined;
-      if (code === "REJECTION_REASON_REQUIRED") {
-        setRejectErrorId(assignmentId);
-        reasonInputRefs.current[assignmentId]?.focus();
-        return;
-      }
-      setReviewError(t.failed);
-      setError(true);
+      setHeldReviews((current) =>
+        current.map((row) => (row.assignmentId === assignmentId ? { ...row, reloaded: true } : row))
+      );
+    } catch {
+      // Keep the decision on the card until the desk can refresh.
     }
   }
 
   async function authorize(assignmentId: string, money: Money) {
     setError(false);
-    try {
-      await post({
-        command: "authorizeReward",
-        assignmentId,
-        units: money.units,
-        scale: money.scale,
-        asset: money.asset,
-      });
-      await load();
-    } catch {
+    if (authorizedIds.current.has(assignmentId)) return;
+    if (!tryClaimAction(authorizingLock, assignmentId)) return;
+    setAuthorizingId(assignmentId);
+    const outcome = await authorizeRewardThenReload({
+      submit: async () => {
+        await post({
+          command: "authorizeReward",
+          assignmentId,
+          units: money.units,
+          scale: money.scale,
+          asset: money.asset,
+        });
+      },
+      onSaved: () => {
+        authorizedIds.current.add(assignmentId);
+        setAuthorizeNotice((current) => ({
+          ...current,
+          [assignmentId]: { reloaded: true },
+        }));
+      },
+      reload: () => load(),
+    });
+    if (!outcome.ok) {
+      authorizingLock.current = null;
+      setAuthorizingId(null);
       setError(true);
+      return;
+    }
+    authorizedIds.current.add(assignmentId);
+    setAuthorizeNotice((current) => ({
+      ...current,
+      [assignmentId]: { reloaded: outcome.reloaded },
+    }));
+    authorizingLock.current = null;
+    setAuthorizingId(null);
+  }
+
+  async function refreshAuthorizeStatus(assignmentId: string) {
+    try {
+      await load();
+      setAuthorizeNotice((current) => ({
+        ...current,
+        [assignmentId]: { reloaded: true },
+      }));
+    } catch {
+      // Keep the authorization confirmation until the desk can refresh.
     }
   }
 
@@ -219,11 +368,6 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           ) : null}
         </div>
       ) : null}
-      {reviewNotice ? (
-        <p className="mb-4 text-sm text-foreground/80" role="status">
-          {reviewNotice}
-        </p>
-      ) : null}
       {phase === "ready" && desk
         ? (() => {
             const pending = desk.campaigns.flatMap((campaign) =>
@@ -233,12 +377,35 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                   .map((assignment) => ({ campaign, mission, assignment }))
               )
             );
-            if (pending.length === 0) return null;
+            const queue = mergeReviewQueue(pending, heldReviews, queueOrder.current);
+            queueOrder.current = queue.order;
             return (
-              <section className="mb-8 space-y-3">
+              <section
+                id="pending-review"
+                ref={pendingReviewRef}
+                className="mb-8 scroll-mt-24 space-y-3"
+              >
                 <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.pendingReview}</h2>
-                {pending.map(({ campaign, mission, assignment }) => (
-                  <article key={assignment.id} className="rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm">
+                {queue.cards.length === 0 ? (
+                  <p className="text-sm text-foreground/60">{t.pendingReviewEmpty}</p>
+                ) : null}
+                {queue.cards.map((card) => {
+                  const { campaign, mission, assignment } = card.item;
+                  return (
+                  <article
+                    key={assignment.id}
+                    id={`pending-review-${assignment.id}`}
+                    ref={(node) => {
+                      if (!node || card.kind !== "pending") return;
+                      pendingCardHeights.current[assignment.id] = Math.ceil(node.getBoundingClientRect().height);
+                    }}
+                    style={
+                      card.kind === "held" && pendingCardHeights.current[assignment.id]
+                        ? { minHeight: pendingCardHeights.current[assignment.id] }
+                        : undefined
+                    }
+                    className="scroll-mt-24 rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm"
+                  >
                     <p className="text-xs uppercase tracking-wide text-foreground/45">{campaign.title}</p>
                     <p className="mt-1 font-medium">{mission.title}</p>
                     <p className="mt-2 text-xs uppercase tracking-wide text-foreground/45">{t.participant}</p>
@@ -251,13 +418,44 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                     ) : (
                       <p className="mt-2 text-foreground/55">{t.evidenceUnavailable}</p>
                     )}
+                    {card.kind === "held" ? (
+                      <div
+                        id={`review-status-${assignment.id}`}
+                        className="mt-3 space-y-2"
+                        role="status"
+                        tabIndex={-1}
+                      >
+                        <p className="font-medium text-foreground/90">
+                          {card.held.outcome === "rejected" ? t.stateRejected : t.approvedRewardPending}
+                        </p>
+                        {card.held.outcome === "rejected" && card.held.reason ? (
+                          <p className="text-foreground/70">
+                            {t.rejectionReason}: {card.held.reason}
+                          </p>
+                        ) : null}
+                        {card.held.reloaded ? null : (
+                          <>
+                            <p className="text-foreground/60">{t.reviewSavedReload}</p>
+                            <button
+                              type="button"
+                              className="rounded-lg border border-border px-3 py-1.5"
+                              onClick={() => void refreshReviewStatus(assignment.id)}
+                            >
+                              {t.refreshStatus}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : (
                     <div className="mt-3 flex flex-col gap-2">
                       <button
                         type="button"
-                        className="self-start rounded-lg bg-accent px-3 py-1.5 text-background"
+                        className="self-start rounded-lg bg-accent px-3 py-1.5 text-background disabled:opacity-60"
+                        disabled={reviewingId !== null}
+                        aria-busy={reviewingId === assignment.id}
                         onClick={() => verify(assignment.id, assignment.evidenceId!, "accepted")}
                       >
-                        {t.verifyEvidence}
+                        {reviewingId === assignment.id ? t.reviewSaving : t.verifyEvidence}
                       </button>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                         <div className="min-w-0 flex-1">
@@ -275,6 +473,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                               }
                               placeholder={t.rejectReasonPlaceholder}
                               value={rejectReason[assignment.id] ?? ""}
+                              disabled={reviewingId !== null}
                               onChange={(event) => {
                                 const value = event.target.value;
                                 setRejectReason((current) => ({
@@ -282,6 +481,11 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                                   [assignment.id]: value,
                                 }));
                                 if (rejectErrorId === assignment.id) setRejectErrorId(null);
+                              }}
+                              onFocus={() => {
+                                document
+                                  .getElementById(`pending-review-${assignment.id}`)
+                                  ?.scrollIntoView({ block: "nearest" });
                               }}
                             />
                           </label>
@@ -297,17 +501,21 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                         </div>
                         <button
                           type="button"
-                          className="rounded-lg border border-border px-3 py-1.5 sm:mt-6"
+                          className="rounded-lg border border-border px-3 py-1.5 disabled:opacity-60 sm:mt-6"
+                          disabled={reviewingId !== null}
+                          aria-busy={reviewingId === assignment.id}
                           onClick={() =>
                             verify(assignment.id, assignment.evidenceId!, "rejected", rejectReason[assignment.id] ?? "")
                           }
                         >
-                          {t.reject}
+                          {reviewingId === assignment.id ? t.reviewSaving : t.reject}
                         </button>
                       </div>
                     </div>
+                    )}
                   </article>
-                ))}
+                  );
+                })}
               </section>
             );
           })()
@@ -317,7 +525,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           {t.instawardsDemo.artistNotice}
         </p>
       ) : null}
-      <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-3">
+      <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <input
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
           aria-label={t.campaignTitle}
@@ -344,6 +552,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
             {t.campaignBudgetHint}
           </span>
         </label>
+        <label className="block text-sm" htmlFor="campaign-seat-limit">
+          <span className="mb-1 block text-foreground/70">{t.seatLimit}</span>
+          <input
+            id="campaign-seat-limit"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            inputMode="numeric"
+            aria-describedby="campaign-seat-hint"
+            value={seatLimit}
+            onChange={(event) => setSeatLimit(event.target.value)}
+          />
+          <span id="campaign-seat-hint" className="mt-1 block text-xs text-foreground/55">
+            {t.seatLimitHint}
+          </span>
+        </label>
         <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background sm:self-end" type="submit">
           {t.createCampaign}
         </button>
@@ -357,7 +579,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h2 className="text-xl font-semibold">{campaign.title}</h2>
                 <span className="rounded-full border border-border px-3 py-1 text-xs uppercase tracking-wide text-foreground/70">
-                  {t.statusActive}
+                  {campaign.accessMode === "invite" ? t.inviteOnly : t.statusActive}
                 </span>
               </div>
               <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -365,7 +587,56 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 <Stat label={t.standing} value={moneyLabel(campaign.standing)} />
                 <Stat label={t.availableToAuthorize} value={moneyLabel(campaign.availableToAuthorize)} />
                 <Stat label={t.missionCount} value={String(campaign.missions.length)} />
+                {campaign.accessMode === "invite" && campaign.seatLimit != null ? (
+                  <>
+                    <Stat label={t.seatsTaken} value={`${campaign.seatsTaken ?? 0} / ${campaign.seatLimit}`} />
+                    <Stat
+                      label={t.seatLimit}
+                      value={
+                        (campaign.seatsRemaining ?? 0) === 0
+                          ? t.seatsExhausted
+                          : seatsCopy(t.seatsRemaining, campaign.seatsRemaining ?? 0, campaign.seatLimit)
+                      }
+                    />
+                    {campaign.seatEstimate != null ? (
+                      <Stat label={t.seatEstimate} value={String(campaign.seatEstimate)} />
+                    ) : null}
+                  </>
+                ) : null}
               </dl>
+              {campaign.accessMode === "invite" ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setError(false);
+                    void post({
+                      command: "inviteCampaignFan",
+                      campaignId: campaign.id,
+                      fanActorRef: inviteFan[campaign.id] ?? "",
+                    })
+                      .then(async () => {
+                        setInviteFan((current) => ({ ...current, [campaign.id]: "" }));
+                        await load();
+                      })
+                      .catch(() => setError(true));
+                  }}
+                  className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"
+                >
+                  <input
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    aria-label={t.inviteFanActor}
+                    placeholder={t.inviteFanActor}
+                    value={inviteFan[campaign.id] ?? ""}
+                    onChange={(event) =>
+                      setInviteFan((current) => ({ ...current, [campaign.id]: event.target.value }))
+                    }
+                    required
+                  />
+                  <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
+                    {t.inviteFan}
+                  </button>
+                </form>
+              ) : null}
               <form onSubmit={(event) => onMission(event, campaign)} className="mt-5 grid gap-2 sm:grid-cols-4">
                 <input
                   className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -450,15 +721,33 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                               {assignment.evidenceId && assignment.state === "evidence-submitted" ? (
                                 <p className="text-foreground/70">{t.pendingReview}</p>
                               ) : null}
-                              {assignment.state === "verified" && !assignment.reward ? (
-                                <button
-                                  type="button"
-                                  className="rounded-lg bg-accent px-3 py-1.5 text-background"
-                                  onClick={() => authorize(assignment.id, mission.maximumReward)}
-                                >
-                                  {t.authorize}
-                                </button>
-                              ) : null}
+                              {authorizeNotice[assignment.id] ? (
+                              <div className="space-y-2" role="status">
+                                <p className="font-medium text-foreground/90">{t.stateRewardAuthorized}</p>
+                                {authorizeNotice[assignment.id]?.reloaded ? null : (
+                                  <>
+                                    <p className="text-foreground/60">{t.rewardSavedReload}</p>
+                                    <button
+                                      type="button"
+                                      className="rounded-lg border border-border px-3 py-1.5"
+                                      onClick={() => void refreshAuthorizeStatus(assignment.id)}
+                                    >
+                                      {t.refreshStatus}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            ) : assignment.state === "verified" && !assignment.reward ? (
+                              <button
+                                type="button"
+                                className="rounded-lg bg-accent px-3 py-1.5 text-background disabled:opacity-60"
+                                disabled={authorizingId !== null}
+                                aria-busy={authorizingId === assignment.id}
+                                onClick={() => authorize(assignment.id, mission.maximumReward)}
+                              >
+                                {authorizingId === assignment.id ? t.authorizingReward : t.authorize}
+                              </button>
+                            ) : null}
                             </div>
                           </div>
                         ))}

@@ -18,6 +18,27 @@ describe("evidence submit and reload", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the saved confirmation before the desk reload starts", async () => {
+    const order: string[] = [];
+    const submit = vi.fn(async () => {
+      order.push("submit");
+    });
+    const reload = vi.fn(async () => {
+      order.push("reload");
+    });
+
+    await expect(
+      submitEvidenceThenReload({
+        submit,
+        onSaved: () => {
+          order.push("saved");
+        },
+        reload,
+      })
+    ).resolves.toEqual({ ok: true, reloaded: true });
+    expect(order).toEqual(["submit", "saved", "reload"]);
+  });
+
   it("reports a reload after a successful save", async () => {
     const submit = vi.fn(async () => undefined);
     const reload = vi.fn(async () => undefined);
@@ -49,10 +70,16 @@ describe("evidence submit and reload", () => {
     const en = getTranslations("en").studio.fanEconomy;
     expect(fan).toContain("submitEvidenceThenReload");
     expect(fan).toContain("t.evidenceSaved");
+    expect(fan).toContain("t.evidenceSending");
     expect(fan).toContain("t.refreshStatus");
+    expect(fan).toContain("tryClaimAction");
+    expect(fan).toContain("savedEvidenceIds");
+    expect(fan).toContain("onSaved");
     expect(es.evidenceSaved).toBe("Evidencia guardada");
+    expect(es.evidenceSending).toBe("Enviando…");
     expect(es.refreshStatus).toBe("Actualizar estado");
     expect(en.evidenceSaved).toBe("Evidence saved");
+    expect(en.evidenceSending).toBe("Sending…");
     expect(en.refreshStatus).toBe("Update status");
   });
 });

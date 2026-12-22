@@ -302,16 +302,21 @@ model SettlementReceiptRecord {
 
 /// Fan Economy. Domain: lib/domain/fanEconomy. Not a wallet ledger.
 model Campaign {
-  id              String    @id
+  id              String           @id
   artistActorRef  String
   title           String
   asset           String
   scale           Int
   committedUnits  String
   reserveKind     String
-  version         Int       @default(0)
-  createdAt       DateTime  @default(now())
+  version         Int              @default(0)
+  /// open campaigns keep the previous fan-accept path. invite campaigns require a cohort and a seat limit.
+  accessMode      String           @default("open")
+  seatLimit       Int?
+  createdAt       DateTime         @default(now())
   missions        Mission[]
+  invites         CampaignInvite[]
+  seats           CampaignSeat[]
 
   @@index([artistActorRef])
 }
@@ -345,9 +350,37 @@ model MissionAssignment {
   evidence     EvidenceRecord[]
   verifications VerificationRecord[]
   reward       RewardEntitlement?
+  seat         CampaignSeat?
 
   @@unique([fanActorRef, missionId])
   @@index([missionId])
+}
+
+/// Pilot cohort for one invite campaign. The fan desk never lists this table.
+model CampaignInvite {
+  id                 String   @id
+  campaignId         String
+  campaign           Campaign @relation(fields: [campaignId], references: [id])
+  fanActorRef        String
+  invitedByActorRef  String
+  createdAt          DateTime @default(now())
+
+  @@unique([campaignId, fanActorRef])
+  @@index([fanActorRef])
+}
+
+/// One seat per fan per invite campaign. Retrying the same mission reuses this row.
+model CampaignSeat {
+  id           String            @id
+  campaignId   String
+  campaign     Campaign          @relation(fields: [campaignId], references: [id])
+  fanActorRef  String
+  assignmentId String            @unique
+  assignment   MissionAssignment @relation(fields: [assignmentId], references: [id])
+  createdAt    DateTime          @default(now())
+
+  @@unique([campaignId, fanActorRef])
+  @@index([fanActorRef])
 }
 
 model EvidenceRecord {
