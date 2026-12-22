@@ -22,6 +22,12 @@ type Desk = {
     committed: Money;
     standing: Money;
     availableToAuthorize: Money;
+    accessMode?: string;
+    seatLimit?: number | null;
+    seatsTaken?: number;
+    seatsRemaining?: number | null;
+    inviteCount?: number;
+    seatEstimate?: number | null;
     missions: {
       id: string;
       title: string;
@@ -47,6 +53,10 @@ type Desk = {
 
 function moneyLabel(money: Money) {
   return formatMoney(money.units, money.scale, money.asset);
+}
+
+function seatsCopy(template: string, remaining: number, limit: number) {
+  return template.replace("{remaining}", String(remaining)).replace("{limit}", String(limit));
 }
 
 async function post(body: Record<string, unknown>) {
@@ -76,6 +86,8 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [missionTitle, setMissionTitle] = useState("");
   const [criterion, setCriterion] = useState("");
   const [missionAmount, setMissionAmount] = useState("5");
+  const [seatLimit, setSeatLimit] = useState("");
+  const [inviteFan, setInviteFan] = useState<Record<string, string>>({});
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
@@ -108,8 +120,14 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     setError(false);
     try {
       const money = moneyCommandFields(amount, CAMPAIGN_CREATE_MONEY);
-      await post({ command: "createCampaign", title, ...money });
+      await post({
+        command: "createCampaign",
+        title,
+        ...money,
+        ...(seatLimit.trim() ? { accessMode: "invite", seatLimit: Number(seatLimit) } : {}),
+      });
       setTitle("");
+      setSeatLimit("");
       await load();
     } catch {
       setError(true);
@@ -317,7 +335,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           {t.instawardsDemo.artistNotice}
         </p>
       ) : null}
-      <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-3">
+      <form onSubmit={onCampaign} className="mb-8 grid gap-3 rounded-2xl border border-border bg-background/80 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <input
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
           aria-label={t.campaignTitle}
@@ -344,6 +362,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
             {t.campaignBudgetHint}
           </span>
         </label>
+        <label className="block text-sm" htmlFor="campaign-seat-limit">
+          <span className="mb-1 block text-foreground/70">{t.seatLimit}</span>
+          <input
+            id="campaign-seat-limit"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            inputMode="numeric"
+            aria-describedby="campaign-seat-hint"
+            value={seatLimit}
+            onChange={(event) => setSeatLimit(event.target.value)}
+          />
+          <span id="campaign-seat-hint" className="mt-1 block text-xs text-foreground/55">
+            {t.seatLimitHint}
+          </span>
+        </label>
         <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background sm:self-end" type="submit">
           {t.createCampaign}
         </button>
@@ -357,7 +389,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h2 className="text-xl font-semibold">{campaign.title}</h2>
                 <span className="rounded-full border border-border px-3 py-1 text-xs uppercase tracking-wide text-foreground/70">
-                  {t.statusActive}
+                  {campaign.accessMode === "invite" ? t.inviteOnly : t.statusActive}
                 </span>
               </div>
               <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -365,7 +397,56 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 <Stat label={t.standing} value={moneyLabel(campaign.standing)} />
                 <Stat label={t.availableToAuthorize} value={moneyLabel(campaign.availableToAuthorize)} />
                 <Stat label={t.missionCount} value={String(campaign.missions.length)} />
+                {campaign.accessMode === "invite" && campaign.seatLimit != null ? (
+                  <>
+                    <Stat label={t.seatsTaken} value={`${campaign.seatsTaken ?? 0} / ${campaign.seatLimit}`} />
+                    <Stat
+                      label={t.seatLimit}
+                      value={
+                        (campaign.seatsRemaining ?? 0) === 0
+                          ? t.seatsExhausted
+                          : seatsCopy(t.seatsRemaining, campaign.seatsRemaining ?? 0, campaign.seatLimit)
+                      }
+                    />
+                    {campaign.seatEstimate != null ? (
+                      <Stat label={t.seatEstimate} value={String(campaign.seatEstimate)} />
+                    ) : null}
+                  </>
+                ) : null}
               </dl>
+              {campaign.accessMode === "invite" ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setError(false);
+                    void post({
+                      command: "inviteCampaignFan",
+                      campaignId: campaign.id,
+                      fanActorRef: inviteFan[campaign.id] ?? "",
+                    })
+                      .then(async () => {
+                        setInviteFan((current) => ({ ...current, [campaign.id]: "" }));
+                        await load();
+                      })
+                      .catch(() => setError(true));
+                  }}
+                  className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"
+                >
+                  <input
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    aria-label={t.inviteFanActor}
+                    placeholder={t.inviteFanActor}
+                    value={inviteFan[campaign.id] ?? ""}
+                    onChange={(event) =>
+                      setInviteFan((current) => ({ ...current, [campaign.id]: event.target.value }))
+                    }
+                    required
+                  />
+                  <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
+                    {t.inviteFan}
+                  </button>
+                </form>
+              ) : null}
               <form onSubmit={(event) => onMission(event, campaign)} className="mt-5 grid gap-2 sm:grid-cols-4">
                 <input
                   className="rounded-lg border border-border bg-background px-3 py-2 text-sm"

@@ -35,6 +35,10 @@ type FanView = {
     artistName: string | null;
     evidenceTemplate?: string;
     maximumReward: Money;
+    accessMode?: string;
+    seatLimit?: number | null;
+    seatsRemaining?: number | null;
+    seatsExhausted?: boolean;
   }[];
   assignments: {
     id: string;
@@ -87,6 +91,20 @@ async function post(body: Record<string, unknown>) {
   return json;
 }
 
+function seatsCopy(template: string, remaining: number, limit: number) {
+  return template.replace("{remaining}", String(remaining)).replace("{limit}", String(limit));
+}
+
+function acceptErrorMessage(
+  code: string | undefined,
+  copy: { campaignFull: string; notInvited: string; campaignAlreadyJoined: string; failed: string }
+) {
+  if (code === "CAMPAIGN_FULL") return copy.campaignFull;
+  if (code === "NOT_INVITED") return copy.notInvited;
+  if (code === "CAMPAIGN_ALREADY_JOINED") return copy.campaignAlreadyJoined;
+  return copy.failed;
+}
+
 function evidenceErrorMessage(
   code: string | undefined,
   copy: {
@@ -129,6 +147,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [desk, setDesk] = useState<FanView | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
   const [statements, setStatements] = useState<Record<string, string>>({});
   const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
   const [evidenceReloadId, setEvidenceReloadId] = useState<string | null>(null);
@@ -170,10 +189,15 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
 
   async function run(body: Record<string, unknown>) {
     setError(false);
+    setAcceptError(null);
     try {
       await post(body);
       await load();
-    } catch {
+    } catch (caught) {
+      const code = caught instanceof Error ? (caught as Error & { code?: string }).code : undefined;
+      if (body.command === "acceptMission") {
+        setAcceptError(acceptErrorMessage(code, t));
+      }
       setError(true);
     }
   }
@@ -295,7 +319,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <div className="mb-4">
-          <p className="text-sm text-red-400">{t.failed}</p>
+          <p className="text-sm text-red-400">{acceptError ?? t.failed}</p>
           <button
             type="button"
             className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm"
@@ -328,12 +352,20 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                 </p>
                 <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
                 <p className="mt-3 text-sm font-medium">{dollars(mission.maximumReward.units, mission.maximumReward.scale)}</p>
+                {mission.accessMode === "invite" && mission.seatLimit != null ? (
+                  <p className="mt-2 text-sm text-foreground/70">
+                    {mission.seatsExhausted
+                      ? t.seatsExhausted
+                      : seatsCopy(t.seatsRemaining, mission.seatsRemaining ?? 0, mission.seatLimit)}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
+                  disabled={mission.seatsExhausted === true}
                   onClick={() => void run({ command: "acceptMission", missionId: mission.id })}
                 >
-                  {t.participate}
+                  {mission.seatsExhausted ? t.seatsExhausted : t.participate}
                 </button>
               </li>
             ))}

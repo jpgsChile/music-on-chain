@@ -9,6 +9,7 @@ import {
   createCampaign,
   createMission,
   fanDesk,
+  inviteCampaignFan,
   recordVerification,
   releaseReward,
   reverseRedemption,
@@ -50,7 +51,8 @@ function fail(error: unknown) {
       error.code === "FORBIDDEN" ||
       error.code === "PAYOUT_RESERVATION_DISABLED" ||
       error.code === "FAN_CANNOT_SELF_VERIFY" ||
-      error.code === "VERIFICATION_AUTHORITY_DENIED"
+      error.code === "VERIFICATION_AUTHORITY_DENIED" ||
+      error.code === "NOT_INVITED"
         ? 403
         : error.code === "CONCURRENCY_CONFLICT" ||
             error.code.endsWith("PAYLOAD_CONFLICT") ||
@@ -59,7 +61,9 @@ function fail(error: unknown) {
             error.code === "PAYOUT_RESERVATION_CONFLICT" ||
             error.code === "WALLET_ALREADY_BOUND" ||
             error.code === "EVIDENCE_URL_TAKEN" ||
-            error.code === "VERIFICATION_ALREADY_RESOLVED"
+            error.code === "VERIFICATION_ALREADY_RESOLVED" ||
+            error.code === "CAMPAIGN_FULL" ||
+            error.code === "CAMPAIGN_ALREADY_JOINED"
           ? 409
           : error.code === "STELLAR_PROVIDER_UNAVAILABLE" ? 503 : 400;
     return NextResponse.json({ ok: false, error: error.code }, { status });
@@ -170,6 +174,15 @@ export async function POST(request: NextRequest) {
             artistActorRef: actorRef,
             title: String(body.title ?? ""),
             committed: amount(body),
+            accessMode:
+              body.accessMode === "invite" ||
+              (body.seatLimit != null && String(body.seatLimit).trim() !== "")
+                ? "invite"
+                : "open",
+            seatLimit:
+              body.seatLimit == null || String(body.seatLimit).trim() === ""
+                ? undefined
+                : Number(body.seatLimit),
           }, prisma, trust),
         });
       case "createMission":
@@ -184,6 +197,15 @@ export async function POST(request: NextRequest) {
             assignmentMode: body.assignmentMode === "policy-assign" ? "policy-assign" : "fan-accept",
             evidenceTemplate:
               body.evidenceTemplate === "digital-promotion" ? "digital-promotion" : "legacy-statement",
+          }),
+        });
+      case "inviteCampaignFan":
+        return NextResponse.json({
+          ok: true,
+          value: await inviteCampaignFan({
+            artistActorRef: actorRef,
+            campaignId: String(body.campaignId ?? ""),
+            fanActorRef: String(body.fanActorRef ?? ""),
           }),
         });
       case "acceptMission": {

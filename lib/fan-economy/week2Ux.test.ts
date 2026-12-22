@@ -43,5 +43,22 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("t.approvedRewardPending");
     expect(artist).toContain("t.reviewedByArtist");
     expect(artist).toContain("assignment.verificationAt");
+    expect(artist).toContain("t.seatLimit");
+    expect(artist).toContain("inviteCampaignFan");
+  });
+
+  it("shows remaining pilot seats and an actionable last-seat message", () => {
+    const fan = readFileSync("components/fan-economy/SupportMusic.tsx", "utf8");
+    const es = getTranslations("es").studio.fanEconomy;
+    const en = getTranslations("en").studio.fanEconomy;
+    expect(fan).toContain("t.seatsRemaining");
+    expect(fan).toContain("t.seatsExhausted");
+    expect(fan).toContain("CAMPAIGN_FULL");
+    expect(es.seatsRemaining).toBe("Quedan {remaining} de {limit} cupos");
+    expect(es.campaignFull).toBe("El cupo de esta campaña ya está completo.");
+    expect(es.seatLimit).toBe("Cupo de fans");
+    expect(en.seatsRemaining).toBe("{remaining} of {limit} seats left");
+    expect(en.campaignFull).toBe("This campaign has no seats left.");
+    expect(en.seatLimit).toBe("Fan seats");
   });
 });

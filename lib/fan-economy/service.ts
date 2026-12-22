@@ -78,6 +78,17 @@ function isUnique(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && (error as { code: string }).code === "P2002";
 }
 
+const CAMPAIGN_ACCESS_OPEN = "open";
+const CAMPAIGN_ACCESS_INVITE = "invite";
+
+function isInviteCampaign(campaign: { accessMode: string }): boolean {
+  return campaign.accessMode === CAMPAIGN_ACCESS_INVITE;
+}
+
+async function lockCampaign(tx: Tx, campaignId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id" = ${campaignId} FOR UPDATE`;
+}
+
 async function audit(
   tx: Tx,
   input: {
@@ -110,13 +121,26 @@ async function requireCampaign(tx: Tx, campaignId: string, artistActorRef: strin
 }
 
 export async function createCampaign(
-  input: { artistActorRef: string; title: string; committed: Amount },
+  input: {
+    artistActorRef: string;
+    title: string;
+    committed: Amount;
+    accessMode?: "open" | "invite";
+    seatLimit?: number;
+  },
   client: PrismaClient = getPrisma(),
   trust: FanEconomyTrustExecution | null = null
 ) {
   const title = input.title.trim();
   if (!title) throw new FanEconomyError("TITLE_REQUIRED");
   if (input.committed.units <= 0n) throw new FanEconomyError("INVALID_AMOUNT");
+  const invite = input.accessMode === CAMPAIGN_ACCESS_INVITE || input.seatLimit != null;
+  if (input.accessMode && input.accessMode !== CAMPAIGN_ACCESS_OPEN && input.accessMode !== CAMPAIGN_ACCESS_INVITE) {
+    throw new FanEconomyError("INVALID_ACCESS_MODE");
+  }
+  if (invite && (!Number.isInteger(input.seatLimit) || (input.seatLimit ?? 0) < 1)) {
+    throw new FanEconomyError("INVALID_SEAT_LIMIT");
+  }
   const campaignId = id("campaign");
   if (trust) {
     await commitCampaignReserve(trust, {
@@ -136,9 +160,47 @@ export async function createCampaign(
       scale: input.committed.scale,
       committedUnits: input.committed.units.toString(),
       reserveKind: "artist",
+      accessMode: invite ? CAMPAIGN_ACCESS_INVITE : CAMPAIGN_ACCESS_OPEN,
+      seatLimit: invite ? input.seatLimit : null,
     },
   });
   return campaign;
+}
+
+export async function inviteCampaignFan(
+  input: { artistActorRef: string; campaignId: string; fanActorRef: string },
+  client: PrismaClient = getPrisma()
+) {
+  const fanActorRef = input.fanActorRef.trim();
+  if (!fanActorRef) throw new FanEconomyError("FAN_ACTOR_REQUIRED");
+  try {
+    return await client.$transaction(async (tx) => {
+      const campaign = await requireCampaign(tx, input.campaignId, input.artistActorRef);
+      if (!isInviteCampaign(campaign)) throw new FanEconomyError("CAMPAIGN_NOT_INVITE");
+      if (fanActorRef === campaign.artistActorRef) throw new FanEconomyError("ARTIST_CANNOT_ACCEPT_OWN_MISSION");
+      const existing = await tx.campaignInvite.findUnique({
+        where: { campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef } },
+      });
+      if (existing) return existing;
+      return tx.campaignInvite.create({
+        data: {
+          id: id("invite"),
+          campaignId: campaign.id,
+          fanActorRef,
+          invitedByActorRef: input.artistActorRef,
+        },
+      });
+    });
+  } catch (error) {
+    if (!isUnique(error)) throw error;
+    const existing = await client.campaignInvite.findUnique({
+      where: {
+        campaignId_fanActorRef: { campaignId: input.campaignId, fanActorRef },
+      },
+    });
+    if (!existing) throw error;
+    return existing;
+  }
 }
 
 export async function createMission(
@@ -211,10 +273,56 @@ export async function acceptMission(
       if (mission.campaign.artistActorRef === input.fanActorRef) {
         throw new FanEconomyError("ARTIST_CANNOT_ACCEPT_OWN_MISSION");
       }
+      const inviteOnly = isInviteCampaign(mission.campaign);
+      if (inviteOnly) await lockCampaign(tx, mission.campaignId);
       const existing = await tx.missionAssignment.findUnique({
         where: { fanActorRef_missionId: { fanActorRef: input.fanActorRef, missionId: mission.id } },
       });
-      if (existing) throw new FanEconomyError("ASSIGNMENT_EXISTS");
+      if (existing) {
+        if (inviteOnly) return existing;
+        throw new FanEconomyError("ASSIGNMENT_EXISTS");
+      }
+      if (inviteOnly) {
+        const campaign = await tx.campaign.findUnique({ where: { id: mission.campaignId } });
+        if (!campaign || !isInviteCampaign(campaign)) throw new FanEconomyError("MISSION_UNAVAILABLE");
+        const invite = await tx.campaignInvite.findUnique({
+          where: {
+            campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef: input.fanActorRef },
+          },
+        });
+        if (!invite) throw new FanEconomyError("NOT_INVITED");
+        const seat = await tx.campaignSeat.findUnique({
+          where: {
+            campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef: input.fanActorRef },
+          },
+        });
+        if (seat) {
+          const seated = await tx.missionAssignment.findUnique({ where: { id: seat.assignmentId } });
+          if (seated?.missionId === mission.id) return seated;
+          throw new FanEconomyError("CAMPAIGN_ALREADY_JOINED");
+        }
+        const taken = await tx.campaignSeat.count({ where: { campaignId: campaign.id } });
+        if (campaign.seatLimit == null || taken >= campaign.seatLimit) {
+          throw new FanEconomyError("CAMPAIGN_FULL");
+        }
+        const assignment = await tx.missionAssignment.create({
+          data: {
+            id: id("assignment"),
+            missionId: mission.id,
+            fanActorRef: input.fanActorRef,
+            state: "active",
+          },
+        });
+        await tx.campaignSeat.create({
+          data: {
+            id: id("seat"),
+            campaignId: campaign.id,
+            fanActorRef: input.fanActorRef,
+            assignmentId: assignment.id,
+          },
+        });
+        return assignment;
+      }
       return tx.missionAssignment.create({
         data: {
           id: id("assignment"),
@@ -225,8 +333,18 @@ export async function acceptMission(
       });
     });
   } catch (error) {
-    if (isUnique(error)) throw new FanEconomyError("ASSIGNMENT_EXISTS");
-    throw error;
+    if (!isUnique(error)) throw error;
+    const existing = await client.missionAssignment.findUnique({
+      where: { fanActorRef_missionId: { fanActorRef: input.fanActorRef, missionId: input.missionId } },
+    });
+    if (existing) {
+      const mission = await client.mission.findUnique({
+        where: { id: input.missionId },
+        include: { campaign: true },
+      });
+      if (mission && isInviteCampaign(mission.campaign)) return existing;
+    }
+    throw new FanEconomyError("ASSIGNMENT_EXISTS");
   }
 }
 
@@ -754,6 +872,8 @@ export async function artistDesk(artistActorRef: string, client: PrismaClient = 
     where: { artistActorRef },
     orderBy: { createdAt: "asc" },
     include: {
+      invites: { select: { id: true } },
+      seats: { select: { id: true } },
       missions: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -776,12 +896,24 @@ export async function artistDesk(artistActorRef: string, client: PrismaClient = 
       }))
     );
     const committed = BigInt(campaign.committedUnits);
+    const maxima = campaign.missions.map((mission) => BigInt(mission.maximumRewardUnits)).filter((units) => units > 0n);
+    const smallestMaximum = maxima.reduce<bigint | null>(
+      (current, units) => (current == null || units < current ? units : current),
+      null
+    );
+    const seatsTaken = campaign.seats.length;
     return {
       id: campaign.id,
       title: campaign.title,
       committed: view(committed, campaign.scale, campaign.asset),
       standing: view(standing, campaign.scale, campaign.asset),
       availableToAuthorize: view(committed - standing, campaign.scale, campaign.asset),
+      accessMode: campaign.accessMode,
+      seatLimit: campaign.seatLimit,
+      seatsTaken,
+      seatsRemaining: campaign.seatLimit == null ? null : Math.max(campaign.seatLimit - seatsTaken, 0),
+      inviteCount: campaign.invites.length,
+      seatEstimate: smallestMaximum == null ? null : Number(committed / smallestMaximum),
       missions: campaign.missions.map((mission) => ({
         id: mission.id,
         title: mission.title,
@@ -874,6 +1006,33 @@ export async function fanDesk(
     include: { campaign: true, assignments: { where: { fanActorRef } } },
     orderBy: { createdAt: "asc" },
   });
+  const inviteCampaignIds = [
+    ...new Set(openMissions.filter((mission) => isInviteCampaign(mission.campaign)).map((mission) => mission.campaignId)),
+  ];
+  const [fanInvites, fanSeats, seatCounts] = await Promise.all([
+    inviteCampaignIds.length === 0
+      ? Promise.resolve([])
+      : client.campaignInvite.findMany({
+          where: { fanActorRef, campaignId: { in: inviteCampaignIds } },
+          select: { campaignId: true },
+        }),
+    inviteCampaignIds.length === 0
+      ? Promise.resolve([])
+      : client.campaignSeat.findMany({
+          where: { fanActorRef, campaignId: { in: inviteCampaignIds } },
+          select: { campaignId: true },
+        }),
+    inviteCampaignIds.length === 0
+      ? Promise.resolve([])
+      : client.campaignSeat.groupBy({
+          by: ["campaignId"],
+          where: { campaignId: { in: inviteCampaignIds } },
+          _count: { _all: true },
+        }),
+  ]);
+  const invitedCampaigns = new Set(fanInvites.map((row) => row.campaignId));
+  const seatedCampaigns = new Set(fanSeats.map((row) => row.campaignId));
+  const takenByCampaign = new Map(seatCounts.map((row) => [row.campaignId, row._count._all]));
   const assignments = await client.missionAssignment.findMany({
     where: { fanActorRef },
     include: { mission: { include: { campaign: true } }, reward: true, evidence: true, verifications: true },
@@ -897,16 +1056,32 @@ export async function fanDesk(
   return {
     purchasingPower: power,
     missions: openMissions
-      .filter((mission) => mission.assignments.length === 0 && mission.campaign.artistActorRef !== fanActorRef)
-      .map((mission) => ({
-        id: mission.id,
-        title: mission.title,
-        criterion: mission.criterion,
-        campaignTitle: mission.campaign.title,
-        artistName: names.get(mission.campaign.artistActorRef) ?? null,
-        evidenceTemplate: mission.evidenceTemplate,
-        maximumReward: view(mission.maximumRewardUnits, mission.scale, mission.asset),
-      })),
+      .filter((mission) => {
+        if (mission.assignments.length > 0 || mission.campaign.artistActorRef === fanActorRef) return false;
+        if (!isInviteCampaign(mission.campaign)) return true;
+        if (!invitedCampaigns.has(mission.campaignId)) return false;
+        if (seatedCampaigns.has(mission.campaignId)) return false;
+        return true;
+      })
+      .map((mission) => {
+        const inviteOnly = isInviteCampaign(mission.campaign);
+        const seatLimit = inviteOnly ? mission.campaign.seatLimit : null;
+        const seatsTaken = inviteOnly ? takenByCampaign.get(mission.campaignId) ?? 0 : 0;
+        const seatsRemaining = seatLimit == null ? null : Math.max(seatLimit - seatsTaken, 0);
+        return {
+          id: mission.id,
+          title: mission.title,
+          criterion: mission.criterion,
+          campaignTitle: mission.campaign.title,
+          artistName: names.get(mission.campaign.artistActorRef) ?? null,
+          evidenceTemplate: mission.evidenceTemplate,
+          maximumReward: view(mission.maximumRewardUnits, mission.scale, mission.asset),
+          accessMode: mission.campaign.accessMode,
+          seatLimit,
+          seatsRemaining,
+          seatsExhausted: seatsRemaining === 0,
+        };
+      }),
     assignments: assignments.map((assignment) => {
       const latestEvidence = [...assignment.evidence].sort(
         (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
