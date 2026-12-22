@@ -57,7 +57,9 @@ function fail(error: unknown) {
             error.code === "ADDRESS_IN_USE" ||
             error.code === "CHALLENGE_CHANGED" ||
             error.code === "PAYOUT_RESERVATION_CONFLICT" ||
-            error.code === "WALLET_ALREADY_BOUND"
+            error.code === "WALLET_ALREADY_BOUND" ||
+            error.code === "EVIDENCE_URL_TAKEN" ||
+            error.code === "VERIFICATION_ALREADY_RESOLVED"
           ? 409
           : error.code === "STELLAR_PROVIDER_UNAVAILABLE" ? 503 : 400;
     return NextResponse.json({ ok: false, error: error.code }, { status });
@@ -180,6 +182,8 @@ export async function POST(request: NextRequest) {
             criterion: String(body.criterion ?? ""),
             maximumReward: amount(body),
             assignmentMode: body.assignmentMode === "policy-assign" ? "policy-assign" : "fan-accept",
+            evidenceTemplate:
+              body.evidenceTemplate === "digital-promotion" ? "digital-promotion" : "legacy-statement",
           }),
         });
       case "acceptMission": {
@@ -218,16 +222,21 @@ export async function POST(request: NextRequest) {
             statement: String(body.statement ?? ""),
           }),
         });
-      case "recordVerification":
+      case "recordVerification": {
+        if (body.outcome !== "accepted" && body.outcome !== "rejected") {
+          throw new FanEconomyError("INVALID_VERIFICATION");
+        }
         return NextResponse.json({
           ok: true,
           value: await recordVerification({
             verifierActorRef: actorRef,
             assignmentId: String(body.assignmentId ?? ""),
             evidenceId: String(body.evidenceId ?? ""),
-            outcome: body.outcome === "rejected" ? "rejected" : "accepted",
+            outcome: body.outcome,
+            reason: typeof body.reason === "string" ? body.reason : undefined,
           }),
         });
+      }
       case "authorizeReward":
         return NextResponse.json({
           ok: true,

@@ -2,7 +2,8 @@
 // Production runtime is PostgreSQL. The local SQLite file is not the production store.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -326,6 +327,8 @@ model Mission {
   scale              Int
   assignmentMode     String
   status             String
+  /// Week 2 digital-promotion missions require a canonical public URL. Existing rows stay legacy-statement.
+  evidenceTemplate   String              @default("legacy-statement")
   createdAt          DateTime            @default(now())
   assignments        MissionAssignment[]
 
@@ -354,9 +357,12 @@ model EvidenceRecord {
   submitterActorRef String
   contentHash       String
   locator           String
+  campaignId        String?
+  canonicalUrl      String?
   createdAt         DateTime          @default(now())
 
   @@index([assignmentId])
+  @@unique([campaignId, canonicalUrl], map: "EvidenceRecord_campaignId_canonicalUrl_key", where: raw("\"canonicalUrl\" IS NOT NULL"))
 }
 
 model VerificationRecord {
@@ -368,6 +374,7 @@ model VerificationRecord {
   verifierActorRef String
   policyId         String
   current          Boolean           @default(false)
+  reason           String?
   createdAt        DateTime          @default(now())
 
   @@index([assignmentId, current])
