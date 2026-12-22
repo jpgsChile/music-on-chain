@@ -1089,6 +1089,7 @@ export async function fanDesk(
       return {
         id: assignment.id,
         state: assignment.state,
+        createdAt: assignment.createdAt.toISOString(),
         missionTitle: assignment.mission.title,
         campaignTitle: assignment.mission.campaign.title,
         evidenceTemplate: assignment.mission.evidenceTemplate,

@@ -12,6 +12,7 @@ import { useLocale } from "@/lib/locale/LocaleContext";
 import { StudioEmptyState, StudioLoading, StudioPageHeader } from "@/components/studio/StudioStates";
 import TestnetProof from "@/components/fan-economy/TestnetProof";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
+import { reviewEvidenceOnce, tryClaimReview } from "@/lib/fan-economy/reviewAction";
 
 type Money = { units: string; scale: number; asset: string };
 
@@ -92,6 +93,10 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [rejectErrorId, setRejectErrorId] = useState<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const reviewingLock = useRef<string | null>(null);
+  const pendingReviewRef = useRef<HTMLElement | null>(null);
+  const deskTopRef = useRef<HTMLDivElement | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const load = useCallback(async () => {
@@ -114,6 +119,13 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       active = false;
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!reviewNotice) return;
+    const queue = pendingReviewRef.current;
+    if (queue) queue.scrollIntoView({ block: "start" });
+    else deskTopRef.current?.scrollIntoView({ block: "start" });
+  }, [reviewNotice, desk]);
 
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
@@ -171,23 +183,34 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       return;
     }
     setRejectErrorId(null);
-    try {
-      await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
-      setReviewNotice(outcome === "rejected" ? t.stateRejected : t.approvedRewardPending);
-      await load();
-    } catch (caught) {
-      const code =
-        typeof caught === "object" && caught !== null && "code" in caught
-          ? String((caught as { code?: string }).code ?? "")
-          : undefined;
-      if (code === "REJECTION_REASON_REQUIRED") {
-        setRejectErrorId(assignmentId);
-        reasonInputRefs.current[assignmentId]?.focus();
-        return;
-      }
-      setReviewError(t.failed);
-      setError(true);
+    if (!tryClaimReview(reviewingLock, assignmentId)) return;
+    setReviewingId(assignmentId);
+    const outcomeResult = await reviewEvidenceOnce({
+      assignmentId,
+      lock: reviewingLock,
+      held: true,
+      submit: async () => {
+        await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
+      },
+      reload: () => load(),
+    });
+    if (outcomeResult.ok && outcomeResult.ignored) {
+      reviewingLock.current = null;
+      setReviewingId(null);
+      return;
     }
+    setReviewingId(null);
+    if (outcomeResult.ok) {
+      setReviewNotice(outcome === "rejected" ? t.stateRejected : t.approvedRewardPending);
+      return;
+    }
+    if (outcomeResult.code === "REJECTION_REASON_REQUIRED") {
+      setRejectErrorId(assignmentId);
+      reasonInputRefs.current[assignmentId]?.focus();
+      return;
+    }
+    setReviewError(t.failed);
+    setError(true);
   }
 
   async function authorize(assignmentId: string, money: Money) {
@@ -216,7 +239,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   }
 
   return (
-    <div>
+    <div ref={deskTopRef}>
       <StudioPageHeader eyebrow={t.artistEyebrow} title={t.artistTitle} subtitle={t.artistSubtitle} />
       {phase === "loading" ? <StudioLoading label={t.artistTitle} /> : null}
       {phase === "error" || error ? (
@@ -253,10 +276,18 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
             );
             if (pending.length === 0) return null;
             return (
-              <section className="mb-8 space-y-3">
+              <section
+                id="pending-review"
+                ref={pendingReviewRef}
+                className="mb-8 scroll-mt-24 space-y-3"
+              >
                 <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.pendingReview}</h2>
                 {pending.map(({ campaign, mission, assignment }) => (
-                  <article key={assignment.id} className="rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm">
+                  <article
+                    key={assignment.id}
+                    id={`pending-review-${assignment.id}`}
+                    className="scroll-mt-24 rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm"
+                  >
                     <p className="text-xs uppercase tracking-wide text-foreground/45">{campaign.title}</p>
                     <p className="mt-1 font-medium">{mission.title}</p>
                     <p className="mt-2 text-xs uppercase tracking-wide text-foreground/45">{t.participant}</p>
@@ -272,10 +303,12 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                     <div className="mt-3 flex flex-col gap-2">
                       <button
                         type="button"
-                        className="self-start rounded-lg bg-accent px-3 py-1.5 text-background"
+                        className="self-start rounded-lg bg-accent px-3 py-1.5 text-background disabled:opacity-60"
+                        disabled={reviewingId !== null}
+                        aria-busy={reviewingId === assignment.id}
                         onClick={() => verify(assignment.id, assignment.evidenceId!, "accepted")}
                       >
-                        {t.verifyEvidence}
+                        {reviewingId === assignment.id ? t.reviewSaving : t.verifyEvidence}
                       </button>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                         <div className="min-w-0 flex-1">
@@ -293,6 +326,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                               }
                               placeholder={t.rejectReasonPlaceholder}
                               value={rejectReason[assignment.id] ?? ""}
+                              disabled={reviewingId !== null}
                               onChange={(event) => {
                                 const value = event.target.value;
                                 setRejectReason((current) => ({
@@ -300,6 +334,11 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                                   [assignment.id]: value,
                                 }));
                                 if (rejectErrorId === assignment.id) setRejectErrorId(null);
+                              }}
+                              onFocus={() => {
+                                document
+                                  .getElementById(`pending-review-${assignment.id}`)
+                                  ?.scrollIntoView({ block: "nearest" });
                               }}
                             />
                           </label>
@@ -315,12 +354,14 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                         </div>
                         <button
                           type="button"
-                          className="rounded-lg border border-border px-3 py-1.5 sm:mt-6"
+                          className="rounded-lg border border-border px-3 py-1.5 disabled:opacity-60 sm:mt-6"
+                          disabled={reviewingId !== null}
+                          aria-busy={reviewingId === assignment.id}
                           onClick={() =>
                             verify(assignment.id, assignment.evidenceId!, "rejected", rejectReason[assignment.id] ?? "")
                           }
                         >
-                          {t.reject}
+                          {reviewingId === assignment.id ? t.reviewSaving : t.reject}
                         </button>
                       </div>
                     </div>

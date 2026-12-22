@@ -5,6 +5,7 @@ import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEco
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
 import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
+import { orderFanAssignments } from "@/lib/fan-economy/missionOrder";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -44,6 +45,7 @@ type FanView = {
   assignments: {
     id: string;
     state: string;
+    createdAt?: string;
     missionTitle: string;
     evidenceTemplate?: string;
     evidenceIds: string[];
@@ -348,12 +350,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
         })
       : false;
   const deskAssignments = desk?.assignments ?? [];
-  const visibleAssignments = accepted
-    ? [...deskAssignments].sort(
-        (left, right) =>
-          Number(right.id === accepted.assignmentId) - Number(left.id === accepted.assignmentId)
-      )
-    : deskAssignments;
+  const visibleAssignments = orderFanAssignments(deskAssignments, accepted?.assignmentId);
   const pendingAccepted =
     accepted && !deskAssignments.some((assignment) => assignment.id === accepted.assignmentId)
       ? accepted
