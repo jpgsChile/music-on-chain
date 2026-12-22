@@ -52,6 +52,12 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("onSaved");
     expect(artist).toContain('id="pending-review"');
     expect(artist).toContain("scrollIntoView");
+    expect(artist).toContain("pendingCardHeights");
+    expect(artist).toContain("minHeight");
+    expect(artist).toContain("review-status-");
+    expect(artist).toContain("openedPendingQueue");
+    expect(artist).toContain("t.pendingReviewEmpty");
+    expect(artist).not.toContain("queue.cards.length === 0) return null");
     expect(artist).toContain("disabled={reviewingId !== null}");
     expect(artist).toContain("t.reviewSaving");
     expect(artist).toContain("t.approvedRewardPending");
@@ -60,6 +66,8 @@ describe("Week 2 evidence review UX", () => {
     expect(getTranslations("en").studio.fanEconomy.reviewSaving).toBe("Saving decision");
     expect(getTranslations("es").studio.fanEconomy.authorizingReward).toBe("Autorizando…");
     expect(getTranslations("en").studio.fanEconomy.authorizingReward).toBe("Authorizing…");
+    expect(getTranslations("es").studio.fanEconomy.pendingReviewEmpty).toBe("No hay evidencias pendientes");
+    expect(getTranslations("en").studio.fanEconomy.pendingReviewEmpty).toBe("No evidence pending");
   });
 
   it("shows remaining pilot seats and an actionable last-seat message", () => {

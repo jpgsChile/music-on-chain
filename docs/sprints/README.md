@@ -6,7 +6,7 @@
 | **Dependencies** | [Documentation Hub](../README.md) · [Backend Architecture](../backend-architecture/README.md) · [Data Model](../data-model/README.md) · [Standards](../_system/STANDARDS.md) |
 | **Status** | Active |
 | **Owner** | Engineering / Delivery |
-| **Last Updated** | 2026-12-21 |
+| **Last Updated** | 2026-12-22 |
 | **Related Documents** | [Sprint 0](./sprint-0.md) · [Stellar Fan Flow](./stellar-fan-flow.md) · [Architecture](../backend-architecture/README.md) · [Data Model](../data-model/README.md) · [Hub](../README.md) |
 
 ---

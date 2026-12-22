@@ -112,6 +112,9 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const queueOrder = useRef<string[]>([]);
   const pendingReviewRef = useRef<HTMLElement | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingCardHeights = useRef<Record<string, number>>({});
+  const openedPendingQueue = useRef(false);
+  const focusedHeldKey = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/fan-economy?view=artist", {
@@ -133,6 +136,26 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       active = false;
     };
   }, [load]);
+
+  useEffect(() => {
+    if (phase !== "ready" || openedPendingQueue.current) return;
+    const section = document.getElementById("pending-review");
+    if (!section) return;
+    openedPendingQueue.current = true;
+    section.scrollIntoView({ block: "start" });
+  }, [phase, desk]);
+
+  useEffect(() => {
+    const latest = heldReviews[heldReviews.length - 1];
+    if (!latest) return;
+    const key = `${latest.assignmentId}:${latest.reloaded ? "ready" : "saved"}`;
+    if (focusedHeldKey.current === key) return;
+    focusedHeldKey.current = key;
+    document.getElementById(`review-status-${latest.assignmentId}`)?.focus();
+    document
+      .getElementById(`pending-review-${latest.assignmentId}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [heldReviews]);
 
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
@@ -356,7 +379,6 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
             );
             const queue = mergeReviewQueue(pending, heldReviews, queueOrder.current);
             queueOrder.current = queue.order;
-            if (queue.cards.length === 0) return null;
             return (
               <section
                 id="pending-review"
@@ -364,12 +386,24 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 className="mb-8 scroll-mt-24 space-y-3"
               >
                 <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.pendingReview}</h2>
+                {queue.cards.length === 0 ? (
+                  <p className="text-sm text-foreground/60">{t.pendingReviewEmpty}</p>
+                ) : null}
                 {queue.cards.map((card) => {
                   const { campaign, mission, assignment } = card.item;
                   return (
                   <article
                     key={assignment.id}
                     id={`pending-review-${assignment.id}`}
+                    ref={(node) => {
+                      if (!node || card.kind !== "pending") return;
+                      pendingCardHeights.current[assignment.id] = Math.ceil(node.getBoundingClientRect().height);
+                    }}
+                    style={
+                      card.kind === "held" && pendingCardHeights.current[assignment.id]
+                        ? { minHeight: pendingCardHeights.current[assignment.id] }
+                        : undefined
+                    }
                     className="scroll-mt-24 rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm"
                   >
                     <p className="text-xs uppercase tracking-wide text-foreground/45">{campaign.title}</p>
@@ -385,7 +419,12 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                       <p className="mt-2 text-foreground/55">{t.evidenceUnavailable}</p>
                     )}
                     {card.kind === "held" ? (
-                      <div className="mt-3 space-y-2" role="status">
+                      <div
+                        id={`review-status-${assignment.id}`}
+                        className="mt-3 space-y-2"
+                        role="status"
+                        tabIndex={-1}
+                      >
                         <p className="font-medium text-foreground/90">
                           {card.held.outcome === "rejected" ? t.stateRejected : t.approvedRewardPending}
                         </p>
