@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { decimalToUnits, formatMoney, unitsToDecimal } from "@/lib/domain/fanEconomy/display";
 import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
+import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -147,10 +148,18 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [desk, setDesk] = useState<FanView | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState(false);
-  const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [acceptError, setAcceptError] = useState<{ missionId: string; message: string } | null>(null);
+  const [accepted, setAccepted] = useState<{
+    assignmentId: string;
+    missionTitle: string;
+    evidenceTemplate?: string;
+  } | null>(null);
+  const [acceptReloadPending, setAcceptReloadPending] = useState(false);
   const [statements, setStatements] = useState<Record<string, string>>({});
   const [evidenceError, setEvidenceError] = useState<{ assignmentId: string; message: string } | null>(null);
   const [evidenceReloadId, setEvidenceReloadId] = useState<string | null>(null);
+  const focusAssignmentId = useRef<string | null>(null);
+  const focusedAssignment = useRef(false);
   const [releaseId, setReleaseId] = useState("");
   const [amount, setAmount] = useState("");
   const [justSupported, setJustSupported] = useState<string | null>(null);
@@ -187,18 +196,45 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     };
   }, [load]);
 
-  async function run(body: Record<string, unknown>) {
+  function requestAcceptedFocus(assignmentId: string) {
+    focusAssignmentId.current = assignmentId;
+    focusedAssignment.current = false;
+  }
+
+  async function onAccept(mission: FanView["missions"][number]) {
     setError(false);
     setAcceptError(null);
+    const outcome = await acceptMissionThenReload({
+      accept: async () => {
+        const json = await post({ command: "acceptMission", missionId: mission.id });
+        return json.value;
+      },
+      reload: () => load(),
+    });
+    if (!outcome.ok) {
+      setAcceptError({ missionId: mission.id, message: acceptErrorMessage(outcome.code, t) });
+      return;
+    }
+    setAccepted({
+      assignmentId: outcome.assignmentId,
+      missionTitle: mission.title,
+      evidenceTemplate: mission.evidenceTemplate,
+    });
+    if (outcome.reloaded) {
+      setAcceptReloadPending(false);
+      requestAcceptedFocus(outcome.assignmentId);
+      return;
+    }
+    setAcceptReloadPending(true);
+  }
+
+  async function refreshAcceptedStatus() {
     try {
-      await post(body);
       await load();
-    } catch (caught) {
-      const code = caught instanceof Error ? (caught as Error & { code?: string }).code : undefined;
-      if (body.command === "acceptMission") {
-        setAcceptError(acceptErrorMessage(code, t));
-      }
-      setError(true);
+      setAcceptReloadPending(false);
+      if (accepted) requestAcceptedFocus(accepted.assignmentId);
+    } catch {
+      // Keep the accepted confirmation until the desk can refresh.
     }
   }
 
@@ -311,7 +347,29 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           amountUnits: supportAmountUnits,
         })
       : false;
-  const hasAssignments = (desk?.assignments.length ?? 0) > 0;
+  const deskAssignments = desk?.assignments ?? [];
+  const visibleAssignments = accepted
+    ? [...deskAssignments].sort(
+        (left, right) =>
+          Number(right.id === accepted.assignmentId) - Number(left.id === accepted.assignmentId)
+      )
+    : deskAssignments;
+  const pendingAccepted =
+    accepted && !deskAssignments.some((assignment) => assignment.id === accepted.assignmentId)
+      ? accepted
+      : null;
+  const hasAssignments = deskAssignments.length > 0 || pendingAccepted !== null;
+
+  useEffect(() => {
+    const assignmentId = focusAssignmentId.current;
+    if (!assignmentId || focusedAssignment.current || acceptReloadPending) return;
+    const heading = document.getElementById(`assignment-heading-${assignmentId}`);
+    if (!(heading instanceof HTMLElement)) return;
+    heading.focus();
+    heading.scrollIntoView({ block: "nearest" });
+    focusedAssignment.current = true;
+    focusAssignmentId.current = null;
+  }, [desk, accepted, acceptReloadPending]);
 
   return (
     <div>
@@ -319,7 +377,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <div className="mb-4">
-          <p className="text-sm text-red-400">{acceptError ?? t.failed}</p>
+          <p className="text-sm text-red-400">{t.failed}</p>
           <button
             type="button"
             className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm"
@@ -363,10 +421,16 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                   type="button"
                   className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
                   disabled={mission.seatsExhausted === true}
-                  onClick={() => void run({ command: "acceptMission", missionId: mission.id })}
+                  aria-describedby={acceptError?.missionId === mission.id ? `accept-error-${mission.id}` : undefined}
+                  onClick={() => void onAccept(mission)}
                 >
                   {mission.seatsExhausted ? t.seatsExhausted : t.participate}
                 </button>
+                {acceptError?.missionId === mission.id ? (
+                  <p id={`accept-error-${mission.id}`} className="mt-2 text-sm text-red-400" role="alert">
+                    {acceptError.message}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -376,9 +440,42 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       {hasAssignments ? (
         <section className="mb-8 space-y-4">
           <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-foreground/55">{t.myMissions}</h2>
-          {desk?.assignments.map((assignment) => (
+          {pendingAccepted ? (
+            <article className="rounded-2xl border border-border bg-background/80 p-4">
+              <h3
+                id={`assignment-heading-${pendingAccepted.assignmentId}`}
+                tabIndex={-1}
+                className="font-medium focus:outline focus:outline-2 focus:outline-accent"
+              >
+                {pendingAccepted.missionTitle}
+              </h3>
+              <div className="mt-3 space-y-2 text-sm" role="status">
+                <p className="font-medium text-foreground/90">{t.missionAccepted}</p>
+                <p className="text-foreground/60">{t.missionAcceptedReload}</p>
+                <button
+                  type="button"
+                  className="rounded-lg border border-border px-3 py-1.5"
+                  onClick={() => void refreshAcceptedStatus()}
+                >
+                  {t.refreshStatus}
+                </button>
+              </div>
+            </article>
+          ) : null}
+          {visibleAssignments.map((assignment) => (
             <article key={assignment.id} className="rounded-2xl border border-border bg-background/80 p-4">
-              <p className="font-medium">{assignment.missionTitle}</p>
+              <h3
+                id={`assignment-heading-${assignment.id}`}
+                tabIndex={-1}
+                className="font-medium focus:outline focus:outline-2 focus:outline-accent"
+              >
+                {assignment.missionTitle}
+              </h3>
+              {accepted?.assignmentId === assignment.id ? (
+                <p className="mt-2 text-sm font-medium text-foreground/90" role="status">
+                  {t.missionAccepted}
+                </p>
+              ) : null}
               {evidenceReloadId === assignment.id ? (
                 <div className="mt-3 space-y-2 text-sm" role="status">
                   <p className="font-medium text-foreground/90">{t.evidenceSaved}</p>
@@ -394,11 +491,15 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
               ) : null}
               {assignment.state === "active" && evidenceReloadId !== assignment.id ? (
                 <>
-                  {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
-                  <p className="mt-2 text-sm text-foreground/65">
-                    {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
-                  </p>
-                  <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                  {accepted?.assignmentId === assignment.id ? null : (
+                    <>
+                      {instawardsDemo ? <p className="mt-2 text-sm text-emerald-300">{demoCopy.joined}</p> : null}
+                      <p className="mt-2 text-sm text-foreground/65">
+                        {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                      </p>
+                      <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                    </>
+                  )}
                   <form onSubmit={(event) => onEvidence(event, assignment.id)} className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <label className="flex-1 text-sm">
                       <span className="mb-1 block text-foreground/70">
@@ -425,6 +526,14 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
                       {t.sendEvidence}
                     </button>
                   </form>
+                  {accepted?.assignmentId === assignment.id ? (
+                    <>
+                      <p className="mt-2 text-sm text-foreground/65">
+                        {assignment.evidenceTemplate === "digital-promotion" ? t.sendEvidenceUrlHint : t.sendEvidenceHint}
+                      </p>
+                      <p className="mt-1 text-sm text-foreground/55">{t.missionAfterSend}</p>
+                    </>
+                  ) : null}
                   {evidenceError?.assignmentId === assignment.id ? (
                     <p id={`evidence-error-${assignment.id}`} className="mt-2 text-sm text-red-400" role="alert">
                       {evidenceError.message}
