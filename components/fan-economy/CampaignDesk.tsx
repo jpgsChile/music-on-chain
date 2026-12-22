@@ -107,6 +107,8 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   const [authorizeNotice, setAuthorizeNotice] = useState<Record<string, { reloaded: boolean }>>({});
   const reviewingLock = useRef<string | null>(null);
   const authorizingLock = useRef<ActionLock["current"]>(null);
+  const heldReviewIds = useRef(new Set<string>());
+  const authorizedIds = useRef(new Set<string>());
   const queueOrder = useRef<string[]>([]);
   const pendingReviewRef = useRef<HTMLElement | null>(null);
   const reasonInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -187,6 +189,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       return;
     }
     setRejectErrorId(null);
+    if (heldReviewIds.current.has(assignmentId)) return;
     if (!tryClaimReview(reviewingLock, assignmentId)) return;
     const snapshot = desk?.campaigns
       .flatMap((campaign) =>
@@ -204,6 +207,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       submit: async () => {
         await post({ command: "recordVerification", assignmentId, evidenceId, outcome, reason });
       },
+      onSaved: () => {
+        if (!snapshot) return;
+        heldReviewIds.current.add(assignmentId);
+        setHeldReviews((current) => [
+          ...current.filter((row) => row.assignmentId !== assignmentId),
+          {
+            assignmentId,
+            outcome,
+            reason: reason ?? null,
+            reloaded: true,
+            item: snapshot,
+          },
+        ]);
+      },
       reload: () => load(),
     });
     if (outcomeResult.ok && outcomeResult.ignored) {
@@ -213,6 +230,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     }
     setReviewingId(null);
     if (outcomeResult.ok && snapshot) {
+      heldReviewIds.current.add(assignmentId);
       setHeldReviews((current) => [
         ...current.filter((row) => row.assignmentId !== assignmentId),
         {
@@ -247,6 +265,7 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
 
   async function authorize(assignmentId: string, money: Money) {
     setError(false);
+    if (authorizedIds.current.has(assignmentId)) return;
     if (!tryClaimAction(authorizingLock, assignmentId)) return;
     setAuthorizingId(assignmentId);
     const outcome = await authorizeRewardThenReload({
@@ -259,18 +278,28 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
           asset: money.asset,
         });
       },
+      onSaved: () => {
+        authorizedIds.current.add(assignmentId);
+        setAuthorizeNotice((current) => ({
+          ...current,
+          [assignmentId]: { reloaded: true },
+        }));
+      },
       reload: () => load(),
     });
-    authorizingLock.current = null;
-    setAuthorizingId(null);
     if (!outcome.ok) {
+      authorizingLock.current = null;
+      setAuthorizingId(null);
       setError(true);
       return;
     }
+    authorizedIds.current.add(assignmentId);
     setAuthorizeNotice((current) => ({
       ...current,
       [assignmentId]: { reloaded: outcome.reloaded },
     }));
+    authorizingLock.current = null;
+    setAuthorizingId(null);
   }
 
   async function refreshAuthorizeStatus(assignmentId: string) {

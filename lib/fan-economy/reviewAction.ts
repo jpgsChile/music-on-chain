@@ -27,6 +27,7 @@ export async function reviewEvidenceOnce(input: {
   submit: () => Promise<void>;
   reload: () => Promise<void>;
   held?: boolean;
+  onSaved?: () => void;
 }): Promise<ReviewActionOutcome> {
   if (!input.held && !tryClaimReview(input.lock, input.assignmentId)) {
     return { ok: true, ignored: true };
@@ -40,6 +41,7 @@ export async function reviewEvidenceOnce(input: {
     input.lock.current = null;
     return { ok: false, ignored: false, assignmentId: input.assignmentId, code: errorCode(caught) };
   }
+  input.onSaved?.();
   try {
     await input.reload();
     return { ok: true, ignored: false, assignmentId: input.assignmentId, reloaded: true };

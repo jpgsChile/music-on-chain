@@ -119,42 +119,39 @@ describe("artist review queue pointer", () => {
   it("turns two slow presses in the same slot into one POST and leaves the second delivery intact", async () => {
     const lock: ActionLock = { current: null };
     const posts: string[] = [];
-    const submit = vi.fn(async (assignmentId: string) => {
-      await delay(40);
-      posts.push(assignmentId);
-    });
+    const start = [card("assignment:first"), card("assignment:second")];
+    const held: HeldReview<Card>[] = [];
 
-    const first = reviewEvidenceOnce({
-      assignmentId: "assignment:first",
-      lock,
-      submit: () => submit("assignment:first"),
-      reload: async () => undefined,
-    });
-    const stray = reviewEvidenceOnce({
-      assignmentId: "assignment:second",
-      lock,
-      submit: () => submit("assignment:second"),
-      reload: async () => undefined,
-    });
+    const press = () =>
+      decideAtSlot({
+        cards: start,
+        held,
+        order: [],
+        slot: 0,
+        lock,
+        posts,
+        delayMs: 40,
+      });
 
-    await Promise.all([first, stray]);
+    const [first, second] = await Promise.all([press(), press()]);
     expect(posts).toEqual(["assignment:first"]);
-    expect(submit).toHaveBeenCalledTimes(1);
+    expect([first.posted, second.posted].filter(Boolean)).toHaveLength(1);
 
-    const after = mergeReviewQueue(
-      [card("assignment:second")],
-      [
-        {
-          assignmentId: "assignment:first",
-          outcome: "accepted",
-          reloaded: true,
-          item: card("assignment:first"),
-        },
-      ],
-      ["assignment:first", "assignment:second"]
-    );
-    expect(reviewTargetAt(after.cards, 0)?.actionable).toBe(false);
-    expect(reviewTargetAt(after.cards, 1)).toEqual({
+    const saved = first.posted ? first : second;
+    const third = await decideAtSlot({
+      cards: saved.remaining ?? start,
+      held: saved.held ?? [],
+      order: saved.queue.order,
+      slot: 0,
+      lock,
+      posts,
+      delayMs: 40,
+    });
+
+    expect(posts).toEqual(["assignment:first"]);
+    expect(third.posted).toBe(false);
+    expect(reviewTargetAt(third.queue.cards, 0)?.actionable).toBe(false);
+    expect(reviewTargetAt(third.queue.cards, 1)).toEqual({
       assignmentId: "assignment:second",
       actionable: true,
     });

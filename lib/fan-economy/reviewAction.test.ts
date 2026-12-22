@@ -103,6 +103,35 @@ describe("artist evidence review action", () => {
     expect(lock.current).toBe("assignment:first");
   });
 
+  it("holds the saved decision before the desk reload starts", async () => {
+    const lock: ReviewLock = { current: null };
+    const order: string[] = [];
+    const submit = vi.fn(async () => {
+      order.push("submit");
+    });
+    const reload = vi.fn(async () => {
+      order.push("reload");
+    });
+
+    await expect(
+      reviewEvidenceOnce({
+        assignmentId: "assignment:first",
+        lock,
+        submit,
+        onSaved: () => {
+          order.push("saved");
+        },
+        reload,
+      })
+    ).resolves.toEqual({
+      ok: true,
+      ignored: false,
+      assignmentId: "assignment:first",
+      reloaded: true,
+    });
+    expect(order).toEqual(["submit", "saved", "reload"]);
+  });
+
   it("keeps a saved decision when the desk reload fails", async () => {
     const lock: ReviewLock = { current: null };
     const submit = vi.fn(async () => undefined);

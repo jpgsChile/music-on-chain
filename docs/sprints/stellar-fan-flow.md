@@ -67,7 +67,7 @@ Grabación de Pablo, 21 dic 2026, `localhost:3000`, archivo `2026-12-21 23-09-03
 Correcciones en esta pasada, a partir de esa grabación:
 
 - La primera pulsación de Aprobar o Rechazar toma el bloqueo al instante, desactiva el resto de decisiones y muestra «Guardando decisión» / «Saving decision».
-- La confirmación queda en la misma tarjeta. Esa tarjeta deja de ser una acción, así otra entrega no queda bajo el puntero justo después de guardar.
+- La confirmación queda en la misma tarjeta en cuanto se guarda, antes de recargar. Esa tarjeta deja de ser una acción, así otra entrega no queda bajo el puntero justo después de guardar.
 - Enviar evidencia muestra «Enviando…» desde la primera pulsación y bloquea la repetición. El resultado queda junto a la acción. Si se guardó y falló la recarga, se conserva «Evidencia guardada» y **Actualizar estado**.
 - Autorizar recompensa muestra «Autorizando…» desde la primera pulsación y bloquea la repetición. El resultado queda junto a la acción. Si se guardó y falló la recarga, se conserva «Recompensa autorizada» y **Actualizar estado**.
 - Mis misiones ordena: misión recién aceptada, activas, en revisión, verificadas y rechazadas; dentro de cada grupo, la más nueva primero.

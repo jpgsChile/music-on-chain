@@ -164,6 +164,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const [evidenceSavedId, setEvidenceSavedId] = useState<string | null>(null);
   const [sendingEvidenceId, setSendingEvidenceId] = useState<string | null>(null);
   const sendingEvidenceLock = useRef<string | null>(null);
+  const savedEvidenceIds = useRef(new Set<string>());
   const focusAssignmentId = useRef<string | null>(null);
   const focusedAssignment = useRef(false);
   const [releaseId, setReleaseId] = useState("");
@@ -249,6 +250,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
     setError(false);
     setEvidenceError(null);
     setEvidenceReloadId(null);
+    if (savedEvidenceIds.current.has(assignmentId)) return;
     if (!tryClaimAction(sendingEvidenceLock, assignmentId)) return;
     setSendingEvidenceId(assignmentId);
     const outcome = await submitEvidenceThenReload({
@@ -259,17 +261,24 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           statement: statements[assignmentId] ?? "",
         });
       },
+      onSaved: () => {
+        savedEvidenceIds.current.add(assignmentId);
+        setEvidenceSavedId(assignmentId);
+      },
       reload: () => load(),
     });
-    sendingEvidenceLock.current = null;
-    setSendingEvidenceId(null);
     if (!outcome.ok) {
+      sendingEvidenceLock.current = null;
+      setSendingEvidenceId(null);
       setEvidenceError({ assignmentId, message: evidenceErrorMessage(outcome.code, t) });
       return;
     }
+    savedEvidenceIds.current.add(assignmentId);
     setStatements((current) => ({ ...current, [assignmentId]: "" }));
     setEvidenceSavedId(assignmentId);
     if (!outcome.reloaded) setEvidenceReloadId(assignmentId);
+    sendingEvidenceLock.current = null;
+    setSendingEvidenceId(null);
   }
 
   async function refreshEvidenceStatus() {

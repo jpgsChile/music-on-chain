@@ -27,6 +27,27 @@ describe("authorize reward and reload", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the authorization confirmation before the desk reload starts", async () => {
+    const order: string[] = [];
+    const submit = vi.fn(async () => {
+      order.push("submit");
+    });
+    const reload = vi.fn(async () => {
+      order.push("reload");
+    });
+
+    await expect(
+      authorizeRewardThenReload({
+        submit,
+        onSaved: () => {
+          order.push("saved");
+        },
+        reload,
+      })
+    ).resolves.toEqual({ ok: true, reloaded: true });
+    expect(order).toEqual(["submit", "saved", "reload"]);
+  });
+
   it("keeps a successful authorization when the desk reload fails", async () => {
     const submit = vi.fn(async () => undefined);
     const reload = vi.fn(async () => {
@@ -45,6 +66,8 @@ describe("authorize reward and reload", () => {
     const es = getTranslations("es").studio.fanEconomy;
     const en = getTranslations("en").studio.fanEconomy;
     expect(artist).toContain("authorizeRewardThenReload");
+    expect(artist).toContain("authorizedIds");
+    expect(artist).toContain("onSaved");
     expect(artist).toContain("t.authorizingReward");
     expect(artist).toContain("t.stateRewardAuthorized");
     expect(artist).toContain("t.refreshStatus");

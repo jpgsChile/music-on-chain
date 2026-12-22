@@ -48,6 +48,8 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("reviewEvidenceOnce");
     expect(artist).toContain("tryClaimReview");
     expect(artist).toContain("mergeReviewQueue");
+    expect(artist).toContain("heldReviewIds");
+    expect(artist).toContain("onSaved");
     expect(artist).toContain('id="pending-review"');
     expect(artist).toContain("scrollIntoView");
     expect(artist).toContain("disabled={reviewingId !== null}");
