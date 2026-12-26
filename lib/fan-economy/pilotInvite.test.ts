@@ -32,6 +32,9 @@ describe("Week 2 pilot invite and quota", { timeout: 30_000 }, () => {
     const opened = await openIsolatedPrisma();
     client = opened.client;
     file = opened.file;
+    await opened.client.actor.createMany({
+      data: [ARTIST, FAN, OTHER_FAN, STRANGER].map((actorRef) => ({ actorRef })),
+    });
     return opened.client;
   }
 
@@ -121,6 +124,36 @@ describe("Week 2 pilot invite and quota", { timeout: 30_000 }, () => {
     expect(await prisma.campaignSeat.count({ where: { campaignId: campaign.id } })).toBe(1);
     expect(await prisma.missionAssignment.count()).toBe(1);
     expect((await prisma.missionAssignment.findFirst())?.id).toBe(first.id);
+  });
+
+  it("keeps the original seat when the artist re-invites a fan who already joined", async () => {
+    const prisma = await db();
+    const { campaign, missions } = await inviteCampaign(prisma, {
+      title: "Piloto · Aprobar",
+      seatLimit: 1,
+      missions: ["Comparte el lanzamiento piloto", "Mision invita 1 FAN"],
+    });
+    const firstInvite = await inviteCampaignFan(
+      { artistActorRef: ARTIST, campaignId: campaign.id, fanActorRef: FAN },
+      prisma
+    );
+    expect(firstInvite.status).toBe("invited");
+    const assignment = await acceptMission({ fanActorRef: FAN, missionId: missions[0].id }, prisma);
+
+    const again = await inviteCampaignFan(
+      { artistActorRef: ARTIST, campaignId: campaign.id, fanActorRef: FAN },
+      prisma
+    );
+    expect(again.status).toBe("already_participating");
+    expect(again.id).toBe(firstInvite.id);
+    expect(await prisma.campaignSeat.count({ where: { campaignId: campaign.id } })).toBe(1);
+    expect(await prisma.missionAssignment.count({ where: { missionId: missions[0].id } })).toBe(1);
+    expect(await prisma.missionAssignment.count({ where: { missionId: missions[1].id } })).toBe(0);
+    expect((await prisma.missionAssignment.findUnique({ where: { id: assignment.id } }))?.id).toBe(assignment.id);
+
+    const listed = await fanDesk(FAN, prisma);
+    expect(listed.missions.map((mission) => mission.id)).not.toContain(missions[1].id);
+    expect(listed.assignments.some((row) => row.id === assignment.id)).toBe(true);
   });
 
   it("lets only one invited fan take the last seat", async () => {
@@ -247,7 +280,9 @@ describe("Week 2 pilot invite and quota", { timeout: 30_000 }, () => {
       { artistActorRef: ARTIST, campaignId: campaign.id, fanActorRef: FAN },
       prisma
     );
+    expect(invite.status).toBe("invited");
     expect(again.id).toBe(invite.id);
+    expect(again.status).toBe("already_invited");
     const artist = await artistDesk(ARTIST, prisma);
     expect(artist[0]?.accessMode).toBe("invite");
     expect(artist[0]?.inviteCount).toBe(1);
