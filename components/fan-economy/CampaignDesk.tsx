@@ -113,7 +113,9 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     reloaded: boolean;
   } | null>(null);
   const [inviteError, setInviteError] = useState<Record<string, string>>({});
-  const [inviteSaved, setInviteSaved] = useState<Record<string, boolean>>({});
+  const [inviteNotice, setInviteNotice] = useState<
+    Record<string, "invited" | "already_invited" | "already_participating" | "">
+  >({});
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const reviewingLock = useRef<string | null>(null);
   const authorizingLock = useRef<ActionLock["current"]>(null);
@@ -193,6 +195,13 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
     return t.failed;
   }
 
+  function inviteNoticeCopy(status?: string) {
+    if (status === "already_participating") return t.inviteAlreadyParticipating;
+    if (status === "already_invited") return t.inviteAlreadyRegistered;
+    if (status === "invited") return t.inviteSaved;
+    return "";
+  }
+
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
     setError(false);
@@ -240,17 +249,25 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   async function inviteFanToCampaign(campaignId: string) {
     setError(false);
     setInviteError((current) => ({ ...current, [campaignId]: "" }));
-    setInviteSaved((current) => ({ ...current, [campaignId]: false }));
+    setInviteNotice((current) => ({ ...current, [campaignId]: "" }));
     if (!tryClaimAction(invitingLock, campaignId)) return;
     setInvitingId(campaignId);
     try {
-      await post({
+      const json = await post({
         command: "inviteCampaignFan",
         campaignId,
         fanActorRef: inviteFan[campaignId] ?? "",
       });
-      setInviteFan((current) => ({ ...current, [campaignId]: "" }));
-      setInviteSaved((current) => ({ ...current, [campaignId]: true }));
+      const status =
+        json.value && typeof json.value.status === "string" ? json.value.status : "invited";
+      const notice =
+        status === "already_participating" || status === "already_invited" || status === "invited"
+          ? status
+          : "invited";
+      if (notice === "invited") {
+        setInviteFan((current) => ({ ...current, [campaignId]: "" }));
+      }
+      setInviteNotice((current) => ({ ...current, [campaignId]: notice }));
       try {
         await load();
       } catch {
@@ -731,12 +748,15 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
               </dl>
               {campaign.accessMode === "invite" ? (
                 <form
+                  id={`invite-form-${campaign.id}`}
                   onSubmit={(event) => {
                     event.preventDefault();
+                    event.stopPropagation();
                     void inviteFanToCampaign(campaign.id);
                   }}
                   className="mt-4 grid gap-2"
                 >
+                  <p className="text-xs text-foreground/55">{t.inviteSeatHint}</p>
                   <label className="block text-sm" htmlFor={`invite-fan-${campaign.id}`}>
                     <span className="mb-1 block text-foreground/70">{t.inviteFanActor}</span>
                     <input
@@ -756,8 +776,8 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                         if (inviteError[campaign.id]) {
                           setInviteError((current) => ({ ...current, [campaign.id]: "" }));
                         }
-                        if (inviteSaved[campaign.id]) {
-                          setInviteSaved((current) => ({ ...current, [campaign.id]: false }));
+                        if (inviteNotice[campaign.id]) {
+                          setInviteNotice((current) => ({ ...current, [campaign.id]: "" }));
                         }
                       }}
                       required
@@ -771,22 +791,32 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                       {inviteError[campaign.id]}
                     </p>
                   ) : null}
-                  {inviteSaved[campaign.id] ? (
+                  {inviteNotice[campaign.id] ? (
                     <p className="text-sm font-medium text-foreground/90" role="status">
-                      {t.inviteSaved}
+                      {inviteNoticeCopy(inviteNotice[campaign.id])}
                     </p>
                   ) : null}
-                  <button
-                    className="self-start rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-                    type="submit"
-                    disabled={invitingId !== null}
-                    aria-busy={invitingId === campaign.id}
-                  >
-                    {t.inviteFan}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      className="self-start rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
+                      type="submit"
+                      form={`invite-form-${campaign.id}`}
+                      disabled={invitingId !== null}
+                      aria-busy={invitingId === campaign.id}
+                    >
+                      {t.inviteFan}
+                    </button>
+                    {campaign.seatLimit != null && (campaign.seatsRemaining ?? 0) === 0 ? (
+                      <p className="text-sm text-foreground/70">{t.seatsExhausted}</p>
+                    ) : null}
+                  </div>
                 </form>
               ) : null}
-              <form onSubmit={(event) => onMission(event, campaign)} className="mt-5 grid gap-2 sm:grid-cols-4">
+              <form
+                id={`mission-form-${campaign.id}`}
+                onSubmit={(event) => onMission(event, campaign)}
+                className="mt-5 grid gap-2 sm:grid-cols-4"
+              >
                 <input
                   id={`mission-title-${campaign.id}`}
                   className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -818,7 +848,11 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                     <span className="shrink-0 text-sm font-medium">{registeredCampaignMoney(campaign).asset}</span>
                   </span>
                 </label>
-                <button className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end" type="submit">
+                <button
+                  className="rounded-lg border border-border px-3 py-2 text-sm sm:self-end"
+                  type="submit"
+                  form={`mission-form-${campaign.id}`}
+                >
                   {t.createMission}
                 </button>
               </form>

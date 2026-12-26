@@ -137,6 +137,10 @@ El artista crea la campaña, ve «Campaña creada» y el foco pasa a esa tarjeta
 
 El campo de invitación tiene etiqueta y ayuda. El fan copia su identificador en Apoyar música. El servidor rechaza correo, cuenta, identificador incompleto e identificador inexistente. La plaza se ocupa al aceptar la misión.
 
+La tarjeta aclara que los cupos son por campaña y que cada fan participa en una misión. Si el cupo está agotado, **Cupo agotado** queda junto a Invitar fan. El servidor distingue invitación nueva, invitación ya registrada y fan que ya ocupa plaza. En ese último caso la tarjeta muestra «Este fan ya participa en esta campaña» y conserva la plaza y las participaciones existentes. Invitar fan envía solo el formulario de invitación.
+
+QA local de escritura, 26 dic 2026: `Piloto · Aprobar` conserva un cupo, la participación verificada de la primera misión y la segunda misión vacía. Reinvitar al fan sentado devuelve `already_participating` y no abre la segunda misión. Una campaña nueva con cupo libre devuelve `invited`, luego `already_invited`, el fan ve la misión y la plaza se ocupa al aceptar. El recorrido autenticado a 360 px sigue pendiente de login Privy en el navegador de esta pasada.
+
 QA local de escritura, 26 dic 2026, Postgres en `127.0.0.1:55471`: alta con campañas previas, rechazo de correo, cuenta, identificador incompleto e inexistente, fan invitado ve y acepta, fan no invitado queda fuera, la plaza se ocupa al aceptar. `localhost:3000` sirve este árbol. El recorrido autenticado a 360 px y escritorio sigue pendiente de login Privy.
 
 ### FAN1 (#34)

@@ -56,10 +56,18 @@ describe("create campaign and reload", () => {
     expect(artist).toContain("t.refreshStatus");
     expect(fan).toContain("t.copyFanId");
     expect(fan).toContain("/api/identity/session");
+    expect(es.inviteAlreadyParticipating).toBe("Este fan ya participa en esta campaña");
+    expect(es.inviteAlreadyRegistered).toBe("Invitación ya registrada");
+    expect(es.inviteSeatHint).toBe(
+      "Los cupos son por campaña. Cada fan puede participar en una misión de esta campaña"
+    );
+    expect(es.seatsExhausted).toBe("Cupo agotado");
     expect(es.campaignCreated).toBe("Campaña creada");
     expect(es.refreshStatus).toBe("Actualizar estado");
     expect(es.copyFanId).toBe("Copiar identificador");
     expect(es.fanIdCopied).toBe("Identificador copiado");
+    expect(en.inviteAlreadyParticipating).toBe("This fan already participates in this campaign");
+    expect(en.inviteAlreadyRegistered).toBe("Invitation already registered");
     expect(en.campaignCreated).toBe("Campaign created");
     expect(en.copyFanId).toBe("Copy identifier");
     expect(en.fanIdCopied).toBe("Identifier copied");
