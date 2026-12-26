@@ -6,7 +6,7 @@
 | **Dependencies** | [C-BIND/1](../C-BIND.md) · [Stellar trust-native certification](../MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Sprint index](./README.md) |
 | **Status** | Active |
 | **Owner** | Engineering |
-| **Last Updated** | 2026-12-22 |
+| **Last Updated** | 2026-12-26 |
 | **Related Documents** | [Hub](../README.md) · [Persistent ledger](../MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Privy session](../MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) |
 
 <!-- doc-id: sprints/stellar-fan-flow.md -->
@@ -130,3 +130,19 @@ Validación final de Pablo, 22 dic 2026, QA local con Privy a 360 px sobre `ef5a
 | 360 px, teclado, ES/EN | El 22 dic el recorrido fue a 360 px, en español. El motivo de rechazo se escribió con teclado. Tras recargar, Campañas abrió en Crear campaña | Copy ES/EN y ausencia de `autoFocus` en `missionAccept` / `week2Ux`. Campañas conserva Pendientes de revisión aunque la cola esté vacía | PASS en español a 360 px confirmado por Pablo. Copy EN cubierto por pruebas |
 
 Controles que el video puede mencionar si aparecen: fan no invitado fuera de la lista, reintento de la misma misión, URL duplicada, cupo agotado. Esos casos están en `pilotInvite` y `evidenceReview`; no se recorrieron en pantalla en estas grabaciones.
+
+## Week 3 · Alta, invitación e identificador (#35)
+
+El artista crea la campaña, ve «Campaña creada» y el foco pasa a esa tarjeta. Si la campaña es cerrada, la siguiente acción es invitar a un fan; si está abierta, crear la primera misión. Una segunda pulsación no crea otra campaña. Si el alta se guarda y falla la recarga, la confirmación permanece y **Actualizar estado** no vuelve a crear.
+
+El campo de invitación tiene etiqueta y ayuda. El fan copia su identificador en Apoyar música. El servidor rechaza correo, cuenta, identificador incompleto e identificador inexistente. La plaza se ocupa al aceptar la misión.
+
+QA local de escritura, 26 dic 2026, Postgres en `127.0.0.1:55471`: alta con campañas previas, rechazo de correo, cuenta, identificador incompleto e inexistente, fan invitado ve y acepta, fan no invitado queda fuera, la plaza se ocupa al aceptar. `localhost:3000` sirve este árbol. El recorrido autenticado a 360 px y escritorio sigue pendiente de login Privy.
+
+### FAN1 (#34)
+
+Fan Economy lista una misión abierta `fan-accept` solo si el fan no es el artista, no tiene ya esa participación y, en campaña `invite`, tiene invitación con el mismo ActorRef y aún no ocupa plaza.
+
+La comprobación autenticada en producción sigue pendiente: este entorno no tiene sesión QA. Lectura sin sesión el 26 dic 2026: Inicio 200, `GET /api/identity/session` 401, `GET /api/fan-economy` 401, SHA productivo `ce32cee`. #34 permanece abierto.
+
+Los fixtures de `fan1Listing` reproducen el listado: un fan con participaciones previas ve FAN1 si está invitado con su ActorRef; un correo guardado como invitación no abre la misión para el ActorRef real. Ese desajuste es un defecto del mismo flujo de invitación y queda cubierto por la validación de #35. Antes de esa validación, el alta de invitación aceptaba cualquier texto no vacío. La correlación con la fila productiva de FAN1 sigue pendiente.

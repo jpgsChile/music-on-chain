@@ -10,6 +10,7 @@ import {
   type MoneyView,
 } from "@/lib/domain/fanEconomy/amounts";
 import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
+import { classifyFanInviteRef } from "@/lib/fan-economy/fanInviteRef";
 import {
   createPrismaEconomicsStore,
   distributionRuleFromParticipations,
@@ -171,13 +172,20 @@ export async function inviteCampaignFan(
   input: { artistActorRef: string; campaignId: string; fanActorRef: string },
   client: PrismaClient = getPrisma()
 ) {
-  const fanActorRef = input.fanActorRef.trim();
-  if (!fanActorRef) throw new FanEconomyError("FAN_ACTOR_REQUIRED");
+  const classified = classifyFanInviteRef(input.fanActorRef);
+  if (!classified.ok) {
+    if (classified.problem === "email") throw new FanEconomyError("FAN_ACTOR_EMAIL");
+    if (classified.problem === "wallet") throw new FanEconomyError("FAN_ACTOR_WALLET");
+    throw new FanEconomyError(input.fanActorRef.trim() ? "FAN_ACTOR_INCOMPLETE" : "FAN_ACTOR_REQUIRED");
+  }
+  const fanActorRef = classified.actorRef;
   try {
     return await client.$transaction(async (tx) => {
       const campaign = await requireCampaign(tx, input.campaignId, input.artistActorRef);
       if (!isInviteCampaign(campaign)) throw new FanEconomyError("CAMPAIGN_NOT_INVITE");
       if (fanActorRef === campaign.artistActorRef) throw new FanEconomyError("ARTIST_CANNOT_ACCEPT_OWN_MISSION");
+      const fan = await tx.actor.findUnique({ where: { actorRef: fanActorRef }, select: { actorRef: true } });
+      if (!fan) throw new FanEconomyError("FAN_ACTOR_NOT_FOUND");
       const existing = await tx.campaignInvite.findUnique({
         where: { campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef } },
       });

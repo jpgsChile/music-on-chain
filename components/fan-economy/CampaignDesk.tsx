@@ -14,6 +14,7 @@ import TestnetProof from "@/components/fan-economy/TestnetProof";
 import { EvidenceBody } from "@/components/fan-economy/EvidenceBody";
 import { tryClaimAction, type ActionLock } from "@/lib/fan-economy/actionLock";
 import { authorizeRewardThenReload } from "@/lib/fan-economy/authorizeRewardAction";
+import { createCampaignThenReload } from "@/lib/fan-economy/createCampaignAction";
 import { reviewEvidenceOnce, tryClaimReview } from "@/lib/fan-economy/reviewAction";
 import { mergeReviewQueue, type HeldReview } from "@/lib/fan-economy/reviewQueue";
 
@@ -105,8 +106,20 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   >([]);
   const [authorizingId, setAuthorizingId] = useState<string | null>(null);
   const [authorizeNotice, setAuthorizeNotice] = useState<Record<string, { reloaded: boolean }>>({});
+  const [creatingCampaign, setCreatingCampaign] = useState(false);
+  const [createdCampaign, setCreatedCampaign] = useState<{
+    id: string;
+    accessMode: "open" | "invite";
+    reloaded: boolean;
+  } | null>(null);
+  const [inviteError, setInviteError] = useState<Record<string, string>>({});
+  const [inviteSaved, setInviteSaved] = useState<Record<string, boolean>>({});
+  const [invitingId, setInvitingId] = useState<string | null>(null);
   const reviewingLock = useRef<string | null>(null);
   const authorizingLock = useRef<ActionLock["current"]>(null);
+  const creatingLock = useRef<ActionLock["current"]>(null);
+  const invitingLock = useRef<ActionLock["current"]>(null);
+  const focusedCreatedId = useRef<string | null>(null);
   const heldReviewIds = useRef(new Set<string>());
   const authorizedIds = useRef(new Set<string>());
   const queueOrder = useRef<string[]>([]);
@@ -146,6 +159,21 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
   }, [phase, desk]);
 
   useEffect(() => {
+    if (!createdCampaign?.reloaded || !desk) return;
+    if (focusedCreatedId.current === createdCampaign.id) return;
+    const card = document.getElementById(`campaign-card-${createdCampaign.id}`);
+    if (!card) return;
+    focusedCreatedId.current = createdCampaign.id;
+    card.scrollIntoView({ block: "nearest" });
+    const next =
+      createdCampaign.accessMode === "invite"
+        ? document.getElementById(`invite-fan-${createdCampaign.id}`)
+        : document.getElementById(`mission-title-${createdCampaign.id}`);
+    if (next instanceof HTMLElement) next.focus();
+    else card.focus();
+  }, [createdCampaign, desk]);
+
+  useEffect(() => {
     const latest = heldReviews[heldReviews.length - 1];
     if (!latest) return;
     const key = `${latest.assignmentId}:${latest.reloaded ? "ready" : "saved"}`;
@@ -157,22 +185,86 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
       ?.scrollIntoView({ block: "nearest" });
   }, [heldReviews]);
 
+  function inviteErrorCopy(code?: string) {
+    if (code === "FAN_ACTOR_EMAIL") return t.inviteEmail;
+    if (code === "FAN_ACTOR_WALLET") return t.inviteWallet;
+    if (code === "FAN_ACTOR_INCOMPLETE" || code === "FAN_ACTOR_REQUIRED") return t.inviteIncomplete;
+    if (code === "FAN_ACTOR_NOT_FOUND") return t.inviteNotFound;
+    return t.failed;
+  }
+
   async function onCampaign(event: FormEvent) {
     event.preventDefault();
     setError(false);
-    try {
-      const money = moneyCommandFields(amount, CAMPAIGN_CREATE_MONEY);
-      await post({
-        command: "createCampaign",
-        title,
-        ...money,
-        ...(seatLimit.trim() ? { accessMode: "invite", seatLimit: Number(seatLimit) } : {}),
-      });
-      setTitle("");
-      setSeatLimit("");
-      await load();
-    } catch {
+    if (!tryClaimAction(creatingLock, "create-campaign")) return;
+    setCreatingCampaign(true);
+    const accessMode = seatLimit.trim() ? "invite" : "open";
+    const outcome = await createCampaignThenReload({
+      submit: async () => {
+        const money = moneyCommandFields(amount, CAMPAIGN_CREATE_MONEY);
+        const json = await post({
+          command: "createCampaign",
+          title,
+          ...money,
+          ...(seatLimit.trim() ? { accessMode: "invite", seatLimit: Number(seatLimit) } : {}),
+        });
+        const createdId = json.value && typeof json.value.id === "string" ? json.value.id : "";
+        if (!createdId) throw new Error("failed");
+        return { id: createdId };
+      },
+      onSaved: (campaign) => {
+        setTitle("");
+        setSeatLimit("");
+        setCreatedCampaign({ id: campaign.id, accessMode, reloaded: false });
+      },
+      reload: () => load(),
+    });
+    creatingLock.current = null;
+    setCreatingCampaign(false);
+    if (!outcome.ok) {
       setError(true);
+      return;
+    }
+    setCreatedCampaign({ id: outcome.campaignId, accessMode, reloaded: outcome.reloaded });
+  }
+
+  async function refreshCreatedCampaign() {
+    try {
+      await load();
+      setCreatedCampaign((current) => (current ? { ...current, reloaded: true } : current));
+    } catch {
+      // Keep the created confirmation until the desk can refresh.
+    }
+  }
+
+  async function inviteFanToCampaign(campaignId: string) {
+    setError(false);
+    setInviteError((current) => ({ ...current, [campaignId]: "" }));
+    setInviteSaved((current) => ({ ...current, [campaignId]: false }));
+    if (!tryClaimAction(invitingLock, campaignId)) return;
+    setInvitingId(campaignId);
+    try {
+      await post({
+        command: "inviteCampaignFan",
+        campaignId,
+        fanActorRef: inviteFan[campaignId] ?? "",
+      });
+      setInviteFan((current) => ({ ...current, [campaignId]: "" }));
+      setInviteSaved((current) => ({ ...current, [campaignId]: true }));
+      try {
+        await load();
+      } catch {
+        // Keep the invitation confirmation on the card.
+      }
+    } catch (caught) {
+      const code =
+        typeof caught === "object" && caught !== null && "code" in caught
+          ? String((caught as { code?: unknown }).code ?? "")
+          : "";
+      setInviteError((current) => ({ ...current, [campaignId]: inviteErrorCopy(code) }));
+    } finally {
+      invitingLock.current = null;
+      setInvitingId(null);
     }
   }
 
@@ -566,16 +658,49 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
             {t.seatLimitHint}
           </span>
         </label>
-        <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background sm:self-end" type="submit">
-          {t.createCampaign}
+        <button
+          className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background disabled:opacity-60 sm:self-end"
+          type="submit"
+          disabled={creatingCampaign}
+          aria-busy={creatingCampaign}
+        >
+          {creatingCampaign ? t.creatingCampaign : t.createCampaign}
         </button>
       </form>
+      {createdCampaign ? (
+        <div className="mb-6 rounded-2xl border border-accent/40 bg-accent/10 p-4" role="status" tabIndex={-1} id="campaign-created-status">
+          <p className="font-medium text-foreground/90">{t.campaignCreated}</p>
+          {createdCampaign.reloaded ? (
+            <p className="mt-1 text-sm text-foreground/70">
+              {createdCampaign.accessMode === "invite" ? t.nextInviteFan : t.nextCreateMission}
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-foreground/70">{t.campaignCreatedReload}</p>
+              <button
+                type="button"
+                className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm"
+                onClick={() => void refreshCreatedCampaign()}
+              >
+                {t.refreshStatus}
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
       {phase === "ready" && desk && desk.campaigns.length === 0 ? (
         <StudioEmptyState title={t.emptyCampaigns} description={t.artistSubtitle} />
       ) : phase === "ready" && desk ? (
         <div className="space-y-6">
           {desk.campaigns.map((campaign) => (
-            <section key={campaign.id} className="rounded-2xl border border-border bg-background/80 p-5">
+            <section
+              key={campaign.id}
+              id={`campaign-card-${campaign.id}`}
+              tabIndex={-1}
+              className={`rounded-2xl border bg-background/80 p-5 ${
+                createdCampaign?.id === campaign.id ? "border-accent/60" : "border-border"
+              }`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h2 className="text-xl font-semibold">{campaign.title}</h2>
                 <span className="rounded-full border border-border px-3 py-1 text-xs uppercase tracking-wide text-foreground/70">
@@ -608,37 +733,62 @@ export default function CampaignDesk({ instawardsDemo = false }: { instawardsDem
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    setError(false);
-                    void post({
-                      command: "inviteCampaignFan",
-                      campaignId: campaign.id,
-                      fanActorRef: inviteFan[campaign.id] ?? "",
-                    })
-                      .then(async () => {
-                        setInviteFan((current) => ({ ...current, [campaign.id]: "" }));
-                        await load();
-                      })
-                      .catch(() => setError(true));
+                    void inviteFanToCampaign(campaign.id);
                   }}
-                  className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"
+                  className="mt-4 grid gap-2"
                 >
-                  <input
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                    aria-label={t.inviteFanActor}
-                    placeholder={t.inviteFanActor}
-                    value={inviteFan[campaign.id] ?? ""}
-                    onChange={(event) =>
-                      setInviteFan((current) => ({ ...current, [campaign.id]: event.target.value }))
-                    }
-                    required
-                  />
-                  <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">
+                  <label className="block text-sm" htmlFor={`invite-fan-${campaign.id}`}>
+                    <span className="mb-1 block text-foreground/70">{t.inviteFanActor}</span>
+                    <input
+                      id={`invite-fan-${campaign.id}`}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                      aria-describedby={
+                        inviteError[campaign.id]
+                          ? `invite-fan-hint-${campaign.id} invite-fan-error-${campaign.id}`
+                          : `invite-fan-hint-${campaign.id}`
+                      }
+                      aria-invalid={Boolean(inviteError[campaign.id])}
+                      placeholder={t.inviteFanActor}
+                      value={inviteFan[campaign.id] ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setInviteFan((current) => ({ ...current, [campaign.id]: value }));
+                        if (inviteError[campaign.id]) {
+                          setInviteError((current) => ({ ...current, [campaign.id]: "" }));
+                        }
+                        if (inviteSaved[campaign.id]) {
+                          setInviteSaved((current) => ({ ...current, [campaign.id]: false }));
+                        }
+                      }}
+                      required
+                    />
+                  </label>
+                  <p id={`invite-fan-hint-${campaign.id}`} className="text-xs text-foreground/55">
+                    {t.inviteFanHint}
+                  </p>
+                  {inviteError[campaign.id] ? (
+                    <p id={`invite-fan-error-${campaign.id}`} className="text-sm text-red-400" role="alert">
+                      {inviteError[campaign.id]}
+                    </p>
+                  ) : null}
+                  {inviteSaved[campaign.id] ? (
+                    <p className="text-sm font-medium text-foreground/90" role="status">
+                      {t.inviteSaved}
+                    </p>
+                  ) : null}
+                  <button
+                    className="self-start rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
+                    type="submit"
+                    disabled={invitingId !== null}
+                    aria-busy={invitingId === campaign.id}
+                  >
                     {t.inviteFan}
                   </button>
                 </form>
               ) : null}
               <form onSubmit={(event) => onMission(event, campaign)} className="mt-5 grid gap-2 sm:grid-cols-4">
                 <input
+                  id={`mission-title-${campaign.id}`}
                   className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                   aria-label={t.missionTitle}
                   placeholder={t.missionTitle}

@@ -45,6 +45,9 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("assignment.verificationAt");
     expect(artist).toContain("t.seatLimit");
     expect(artist).toContain("inviteCampaignFan");
+    expect(artist).toContain("t.campaignCreated");
+    expect(artist).toContain("createCampaignThenReload");
+    expect(artist).toContain("t.inviteFanHint");
     expect(artist).toContain("reviewEvidenceOnce");
     expect(artist).toContain("tryClaimReview");
     expect(artist).toContain("mergeReviewQueue");

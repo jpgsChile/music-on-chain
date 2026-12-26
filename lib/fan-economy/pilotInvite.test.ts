@@ -32,6 +32,9 @@ describe("Week 2 pilot invite and quota", { timeout: 30_000 }, () => {
     const opened = await openIsolatedPrisma();
     client = opened.client;
     file = opened.file;
+    await opened.client.actor.createMany({
+      data: [ARTIST, FAN, OTHER_FAN, STRANGER].map((actorRef) => ({ actorRef })),
+    });
     return opened.client;
   }
 
