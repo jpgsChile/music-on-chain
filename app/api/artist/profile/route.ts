@@ -38,15 +38,21 @@ export async function PUT(request: NextRequest) {
   const actorRef = session.actorRef;
   const wallet = request.headers.get(WALLET_HEADER)?.trim() || null;
 
-  let body: ArtistProfilePayload;
+  let body: ArtistProfilePayload & { published?: unknown; publicSlug?: unknown };
   try {
-    body = (await request.json()) as ArtistProfilePayload;
+    body = (await request.json()) as ArtistProfilePayload & {
+      published?: unknown;
+      publicSlug?: unknown;
+    };
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON body" },
       { status: 400 }
     );
   }
+
+  delete body.published;
+  delete body.publicSlug;
 
   if (body.defaultRoyaltySplits !== undefined && body.defaultRoyaltySplits.length) {
     const { valid, error } = validateRoyaltySplits(body.defaultRoyaltySplits);

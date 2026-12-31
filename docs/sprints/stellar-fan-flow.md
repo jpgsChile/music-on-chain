@@ -6,7 +6,7 @@
 | **Dependencies** | [C-BIND/1](../C-BIND.md) · [Stellar trust-native certification](../MOC-STELLAR-TRUST-NATIVE-CERTIFICATION.md) · [Sprint index](./README.md) |
 | **Status** | Active |
 | **Owner** | Engineering |
-| **Last Updated** | 2026-12-26 |
+| **Last Updated** | 2026-12-31 |
 | **Related Documents** | [Hub](../README.md) · [Persistent ledger](../MOC-PERSISTENT-ECONOMIC-LEDGER-VERIFIED-ACTOR-SESSION.md) · [Privy session](../MOC-VERIFIED-PRIVY-SERVER-SESSION-HARDENING.md) |
 
 <!-- doc-id: sprints/stellar-fan-flow.md -->
@@ -150,3 +150,9 @@ Fan Economy lista una misión abierta `fan-accept` solo si el fan no es el artis
 La comprobación autenticada en producción sigue pendiente: este entorno no tiene sesión QA. Lectura sin sesión el 26 dic 2026: Inicio 200, `GET /api/identity/session` 401, `GET /api/fan-economy` 401, SHA productivo `ce32cee`. #34 permanece abierto.
 
 Los fixtures de `fan1Listing` reproducen el listado: un fan con participaciones previas ve FAN1 si está invitado con su ActorRef; un correo guardado como invitación no abre la misión para el ActorRef real. Ese desajuste es un defecto del mismo flujo de invitación y queda cubierto por la validación de #35. Antes de esa validación, el alta de invitación aceptaba cualquier texto no vacío. La correlación con la fila productiva de FAN1 sigue pendiente.
+
+## Week 3 · Orden de Misiones disponibles
+
+Apoyar música ordena **Misiones disponibles** con el `accessMode` y el cupo que ya devuelve el servidor. Primero van las campañas `invite` con cupo restante, después las campañas abiertas, y al final las que tienen cupo agotado. Dentro de cada grupo se conserva el orden por fecha del servidor. Las reglas de elegibilidad y el orden de **Mis misiones** no cambian. El ajuste queda en el listado del fan. `missionOrder` cubre el caso de «Primer QA Week3» delante de misiones abiertas anteriores y las agotadas al final.
+
+QA local, 28 dic 2026: el fan invitado de `QA · Instawards Week 3` ya tiene «Primer QA Week3» en **Mis misiones** (`evidence-submitted`). En **Misiones disponibles** de ese fan quedan misiones abiertas de `Ensayo Week 2` y, al final, las de `Piloto · Aprobar` con cupo agotado. El recorrido autenticado a 360 px sigue pendiente de login Privy en el navegador de esta pasada.

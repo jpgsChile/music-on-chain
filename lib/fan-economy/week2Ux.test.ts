@@ -88,6 +88,7 @@ describe("Week 2 evidence review UX", () => {
     expect(fan).toContain("t.missionAccepted");
     expect(fan).toContain("acceptMissionThenReload");
     expect(fan).toContain("orderFanAssignments");
+    expect(fan).toContain("orderAvailableMissions");
     expect(es.seatsRemaining).toBe("Quedan {remaining} de {limit} cupos");
     expect(es.campaignFull).toBe("El cupo de esta campaña ya está completo.");
     expect(es.seatLimit).toBe("Cupo de fans");

@@ -1,14 +1,17 @@
-import { artists } from "@/data/artists";
 import ArtistCard from "@/components/ArtistCard";
 import HeroBanner from "@/components/HeroBanner";
 import ProductHierarchy from "@/components/ProductHierarchy";
+import { listPublicCatalog } from "@/lib/artist-profile/publicCatalog";
 import { getTranslations } from "@/lib/i18n";
 import { getLocaleFromCookie } from "@/lib/locale-server";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   const locale = await getLocaleFromCookie();
   const t = getTranslations(locale);
+  const artists = await listPublicCatalog();
   return (
     <div className="min-h-screen flex flex-col">
       <HeroBanner lang={locale} />

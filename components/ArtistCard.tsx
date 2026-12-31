@@ -1,11 +1,11 @@
 import Link from "next/link";
-import Image from "next/image";
-import type { Artist } from "@/data/artists";
+import type { PublicArtistProfile } from "@/lib/artist-profile/publicCatalog";
 import { getTranslations } from "@/lib/i18n";
 import type { Language } from "@/lib/i18n";
+import SafeArtistImage from "@/components/artist/SafeArtistImage";
 
 interface ArtistCardProps {
-  artist: Artist;
+  artist: Pick<PublicArtistProfile, "slug" | "name" | "bio" | "image">;
   lang?: Language;
 }
 
@@ -18,8 +18,8 @@ export default function ArtistCard({ artist, lang = "es" }: ArtistCardProps) {
     >
       <div className="flex flex-col items-center pt-6 pb-2 px-4">
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex-shrink-0 rounded-full overflow-hidden bg-border/30 aspect-square">
-          <Image
-            src={artist.logoUrl || "/avatars/default.svg"}
+          <SafeArtistImage
+            src={artist.image || "/avatars/default.svg"}
             alt=""
             fill
             className="object-cover"
@@ -33,7 +33,7 @@ export default function ArtistCard({ artist, lang = "es" }: ArtistCardProps) {
       <div className="p-4 pt-0">
         <h3 className="text-lg font-semibold text-foreground">{artist.name}</h3>
         <p className="text-sm text-foreground/60 line-clamp-2 mt-1">
-          {artist.description}
+          {artist.bio || t.artists.noBio}
         </p>
       </div>
     </Link>

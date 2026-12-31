@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProfileByWallet } from "@/lib/artist-profile/repository";
+import { getPublishedPublicProfileByWallet } from "@/lib/artist-profile/publicCatalog";
 
 /**
  * GET /api/artist/profile/[wallet]
  * Public lookup by wallet capability. Not Actor identity.
- * Identity remains ActorRef; this route is a fan-facing index, not the domain key.
+ * Returns the published public projection only.
  */
 export async function GET(
   request: NextRequest,
@@ -19,7 +19,7 @@ export async function GET(
   }
 
   try {
-    const profile = await getProfileByWallet(wallet);
+    const profile = await getPublishedPublicProfileByWallet(wallet);
     if (!profile) {
       return NextResponse.json(null, { status: 200 });
     }

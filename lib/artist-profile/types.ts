@@ -70,6 +70,9 @@ export interface ArtistProfileRecord {
   defaultRoyaltySplits: RoyaltySplit[];
   attestationHash: string | null;
   attestationChainId: number | null;
+  publicSlug: string | null;
+  published: boolean;
+  publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

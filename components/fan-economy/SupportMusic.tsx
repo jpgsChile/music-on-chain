@@ -6,7 +6,7 @@ import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import { tryClaimAction } from "@/lib/fan-economy/actionLock";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
 import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
-import { orderFanAssignments } from "@/lib/fan-economy/missionOrder";
+import { orderAvailableMissions, orderFanAssignments } from "@/lib/fan-economy/missionOrder";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -399,6 +399,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       : false;
   const deskAssignments = desk?.assignments ?? [];
   const visibleAssignments = orderFanAssignments(deskAssignments, accepted?.assignmentId);
+  const visibleMissions = orderAvailableMissions(desk?.missions ?? []);
   const pendingAccepted =
     accepted && !deskAssignments.some((assignment) => assignment.id === accepted.assignmentId)
       ? accepted
@@ -461,7 +462,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           />
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
-            {desk.missions.map((mission) => (
+            {visibleMissions.map((mission) => (
               <li key={mission.id} className="rounded-2xl border border-border bg-background/80 p-4">
                 <p className="text-xs uppercase tracking-wide text-foreground/45">{mission.artistName ?? t.artist}</p>
                 <p className="mt-1 text-lg font-semibold">{mission.title}</p>
