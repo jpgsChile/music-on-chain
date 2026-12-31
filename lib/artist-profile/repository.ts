@@ -49,6 +49,9 @@ function toRecord(row: {
   defaultRoyaltySplits: Prisma.JsonValue;
   attestationHash: string | null;
   attestationChainId: number | null;
+  publicSlug: string | null;
+  published: boolean;
+  publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }): ArtistProfileRecord {
@@ -68,6 +71,9 @@ function toRecord(row: {
     defaultRoyaltySplits: jsonToArray(row.defaultRoyaltySplits, []) as RoyaltySplit[],
     attestationHash: row.attestationHash,
     attestationChainId: row.attestationChainId,
+    publicSlug: row.publicSlug,
+    published: Boolean(row.published),
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

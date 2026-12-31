@@ -28,6 +28,11 @@ model ArtistProfile {
   defaultRoyaltySplits  Json?
   attestationHash       String?
   attestationChainId    Int?
+  /// Stable public URL slug. Assigned on first explicit publish. Not identity.
+  publicSlug            String?  @unique
+  /// Explicit publication. Autosave, wallet, verified, and row existence do not publish.
+  published             Boolean  @default(false)
+  publishedAt           DateTime?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
