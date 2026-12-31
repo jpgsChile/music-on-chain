@@ -6,7 +6,7 @@ import { groupSupportHistory } from "@/lib/fan-economy/supportHistory";
 import { tryClaimAction } from "@/lib/fan-economy/actionLock";
 import { submitEvidenceThenReload } from "@/lib/fan-economy/evidenceSubmit";
 import { acceptMissionThenReload } from "@/lib/fan-economy/missionAccept";
-import { orderFanAssignments } from "@/lib/fan-economy/missionOrder";
+import { orderAvailableMissions, orderFanAssignments } from "@/lib/fan-economy/missionOrder";
 import {
   beginSupportIntent,
   resolveSupportLoadPhase,
@@ -174,6 +174,35 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   const pendingSupportRef = useRef(false);
   const supportIntentRef = useRef<SupportIntent | null>(null);
   const loadGeneration = useRef(0);
+  const [fanActorRef, setFanActorRef] = useState("");
+  const [fanIdCopied, setFanIdCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/identity/session", { credentials: "include" })
+      .then((response) => response.json())
+      .then((json) => {
+        if (!active) return;
+        const actorRef = json?.ok && typeof json.value?.actorRef === "string" ? json.value.actorRef : "";
+        setFanActorRef(actorRef);
+      })
+      .catch(() => {
+        if (active) setFanActorRef("");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function copyFanIdentifier() {
+    if (!fanActorRef) return;
+    try {
+      await navigator.clipboard.writeText(fanActorRef);
+      setFanIdCopied(true);
+    } catch {
+      setFanIdCopied(false);
+    }
+  }
 
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
@@ -370,6 +399,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
       : false;
   const deskAssignments = desk?.assignments ?? [];
   const visibleAssignments = orderFanAssignments(deskAssignments, accepted?.assignmentId);
+  const visibleMissions = orderAvailableMissions(desk?.missions ?? []);
   const pendingAccepted =
     accepted && !deskAssignments.some((assignment) => assignment.id === accepted.assignmentId)
       ? accepted
@@ -390,6 +420,25 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
   return (
     <div>
       <StudioPageHeader eyebrow={t.fanEyebrow} title={t.fanTitle} subtitle={t.fanSubtitle} />
+      {fanActorRef ? (
+        <section className="mb-6 rounded-2xl border border-border bg-background/80 p-4">
+          <p className="text-sm font-medium">{t.fanIdLabel}</p>
+          <p className="mt-1 text-xs text-foreground/55">{t.fanIdHint}</p>
+          <p className="mt-2 break-all font-mono text-sm">{fanActorRef}</p>
+          <button
+            type="button"
+            className="mt-3 rounded-lg border border-border px-3 py-1.5 text-sm"
+            onClick={() => void copyFanIdentifier()}
+          >
+            {t.copyFanId}
+          </button>
+          {fanIdCopied ? (
+            <p className="mt-2 text-sm font-medium" role="status">
+              {t.fanIdCopied}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {phase === "loading" ? <StudioLoading label={t.fanEyebrow} /> : null}
       {supportLoadFailureVisible(phase, desk !== null, error) ? (
         <div className="mb-4">
@@ -413,7 +462,7 @@ export default function SupportMusic({ instawardsDemo = false }: { instawardsDem
           />
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
-            {desk.missions.map((mission) => (
+            {visibleMissions.map((mission) => (
               <li key={mission.id} className="rounded-2xl border border-border bg-background/80 p-4">
                 <p className="text-xs uppercase tracking-wide text-foreground/45">{mission.artistName ?? t.artist}</p>
                 <p className="mt-1 text-lg font-semibold">{mission.title}</p>

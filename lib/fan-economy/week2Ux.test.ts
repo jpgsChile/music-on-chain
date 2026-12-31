@@ -45,6 +45,14 @@ describe("Week 2 evidence review UX", () => {
     expect(artist).toContain("assignment.verificationAt");
     expect(artist).toContain("t.seatLimit");
     expect(artist).toContain("inviteCampaignFan");
+    expect(artist).toContain("t.campaignCreated");
+    expect(artist).toContain("createCampaignThenReload");
+    expect(artist).toContain("t.inviteFanHint");
+    expect(artist).toContain("t.inviteSeatHint");
+    expect(artist).toContain("t.inviteAlreadyParticipating");
+    expect(artist).toContain("invite-form-");
+    expect(artist).toContain("mission-form-");
+    expect(artist.indexOf("invite-form-")).toBeLessThan(artist.indexOf("mission-form-"));
     expect(artist).toContain("reviewEvidenceOnce");
     expect(artist).toContain("tryClaimReview");
     expect(artist).toContain("mergeReviewQueue");
@@ -80,6 +88,7 @@ describe("Week 2 evidence review UX", () => {
     expect(fan).toContain("t.missionAccepted");
     expect(fan).toContain("acceptMissionThenReload");
     expect(fan).toContain("orderFanAssignments");
+    expect(fan).toContain("orderAvailableMissions");
     expect(es.seatsRemaining).toBe("Quedan {remaining} de {limit} cupos");
     expect(es.campaignFull).toBe("El cupo de esta campaña ya está completo.");
     expect(es.seatLimit).toBe("Cupo de fans");

@@ -10,6 +10,7 @@ import {
   type MoneyView,
 } from "@/lib/domain/fanEconomy/amounts";
 import { FanEconomyError } from "@/lib/domain/fanEconomy/errors";
+import { classifyFanInviteRef } from "@/lib/fan-economy/fanInviteRef";
 import {
   createPrismaEconomicsStore,
   distributionRuleFromParticipations,
@@ -167,22 +168,65 @@ export async function createCampaign(
   return campaign;
 }
 
+export type CampaignInviteStatus = "invited" | "already_invited" | "already_participating";
+
+async function inviteResult(
+  client: PrismaClient | Tx,
+  invite: { id: string; campaignId: string; fanActorRef: string; invitedByActorRef: string; createdAt: Date },
+  created: boolean
+) {
+  const seat = await client.campaignSeat.findUnique({
+    where: {
+      campaignId_fanActorRef: { campaignId: invite.campaignId, fanActorRef: invite.fanActorRef },
+    },
+    select: { id: true },
+  });
+  const status: CampaignInviteStatus = seat
+    ? "already_participating"
+    : created
+      ? "invited"
+      : "already_invited";
+  return { ...invite, status };
+}
+
 export async function inviteCampaignFan(
   input: { artistActorRef: string; campaignId: string; fanActorRef: string },
   client: PrismaClient = getPrisma()
 ) {
-  const fanActorRef = input.fanActorRef.trim();
-  if (!fanActorRef) throw new FanEconomyError("FAN_ACTOR_REQUIRED");
+  const classified = classifyFanInviteRef(input.fanActorRef);
+  if (!classified.ok) {
+    if (classified.problem === "email") throw new FanEconomyError("FAN_ACTOR_EMAIL");
+    if (classified.problem === "wallet") throw new FanEconomyError("FAN_ACTOR_WALLET");
+    throw new FanEconomyError(input.fanActorRef.trim() ? "FAN_ACTOR_INCOMPLETE" : "FAN_ACTOR_REQUIRED");
+  }
+  const fanActorRef = classified.actorRef;
   try {
     return await client.$transaction(async (tx) => {
       const campaign = await requireCampaign(tx, input.campaignId, input.artistActorRef);
       if (!isInviteCampaign(campaign)) throw new FanEconomyError("CAMPAIGN_NOT_INVITE");
       if (fanActorRef === campaign.artistActorRef) throw new FanEconomyError("ARTIST_CANNOT_ACCEPT_OWN_MISSION");
+      const fan = await tx.actor.findUnique({ where: { actorRef: fanActorRef }, select: { actorRef: true } });
+      if (!fan) throw new FanEconomyError("FAN_ACTOR_NOT_FOUND");
+      const seat = await tx.campaignSeat.findUnique({
+        where: { campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef } },
+        select: { id: true },
+      });
       const existing = await tx.campaignInvite.findUnique({
         where: { campaignId_fanActorRef: { campaignId: campaign.id, fanActorRef } },
       });
-      if (existing) return existing;
-      return tx.campaignInvite.create({
+      if (seat) {
+        if (existing) return inviteResult(tx, existing, false);
+        return {
+          id: seat.id,
+          campaignId: campaign.id,
+          fanActorRef,
+          invitedByActorRef: campaign.artistActorRef,
+          createdAt: new Date(),
+          status: "already_participating" as const,
+        };
+      }
+      if (existing) return inviteResult(tx, existing, false);
+      const created = await tx.campaignInvite.create({
         data: {
           id: id("invite"),
           campaignId: campaign.id,
@@ -190,6 +234,7 @@ export async function inviteCampaignFan(
           invitedByActorRef: input.artistActorRef,
         },
       });
+      return inviteResult(tx, created, true);
     });
   } catch (error) {
     if (!isUnique(error)) throw error;
@@ -199,7 +244,7 @@ export async function inviteCampaignFan(
       },
     });
     if (!existing) throw error;
-    return existing;
+    return inviteResult(client, existing, false);
   }
 }
 
