@@ -86,13 +86,19 @@ interface ChannelEditorProps {
 export default function ChannelEditor({ actorRef, wallet = "" }: ChannelEditorProps) {
   const locale = useLocale();
   const t = getTranslations(locale).studio.channel;
-  const { profile, loading, saveProfile } = useArtistProfile(wallet, actorRef);
+  const { profile, loading, saveProfile, publishProfile, unpublishProfile } = useArtistProfile(
+    wallet,
+    actorRef
+  );
   const catalog = useMemo(() => getArtistByWallet(wallet), [wallet]);
 
   const [draft, setDraft] = useState<ChannelDraft | null>(null);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [imageError, setImageError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publicationError, setPublicationError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraft = useRef<ChannelDraft | null>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +206,37 @@ export default function ChannelEditor({ actorRef, wallet = "" }: ChannelEditorPr
 
   const score = completeness(draft);
   const configured = score > 0;
+  const published = Boolean(profile?.published && profile.publicSlug);
+  const publicPath = published
+    ? `/artist/${profile?.publicSlug}`
+    : catalog
+      ? `/artist/${catalog.slug}`
+      : null;
+  const canPublish = Boolean(draft.artisticName.trim()) && !publicationBusy;
+
+  const runPublication = async (action: "publish" | "unpublish") => {
+    setPublicationBusy(true);
+    setPublicationError(null);
+    try {
+      if (action === "publish") await publishProfile();
+      else await unpublishProfile();
+    } catch {
+      setPublicationError(t.publicationError);
+    } finally {
+      setPublicationBusy(false);
+    }
+  };
+
+  const copyPublicLink = async () => {
+    if (!publicPath) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${publicPath}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setPublicationError(t.copyFailed);
+    }
+  };
   const statusLabel =
     status === "saving"
       ? t.autosaveSaving
@@ -436,16 +473,66 @@ export default function ChannelEditor({ actorRef, wallet = "" }: ChannelEditorPr
               worksLabel: t.worksLabel,
             }}
           />
-          {catalog ? (
-            <a
-              href={`/artist/${catalog.slug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex text-sm text-accent hover:underline"
-            >
-              {t.viewPublic} →
-            </a>
-          ) : null}
+          <div className="rounded-2xl border border-border bg-background/80 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs uppercase tracking-[0.16em] text-foreground/45">
+                {t.publicationLabel}
+              </p>
+              <span
+                className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                  published
+                    ? "border-emerald-500/40 text-emerald-400"
+                    : "border-border text-foreground/55"
+                }`}
+              >
+                {published ? t.statusPublished : t.statusSaved}
+              </span>
+            </div>
+            <p className="text-sm text-foreground/60">{t.publicationHint}</p>
+            <div className="flex flex-wrap gap-2">
+              {published ? (
+                <button
+                  type="button"
+                  onClick={() => void runPublication("unpublish")}
+                  disabled={publicationBusy}
+                  className="rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-border/30 disabled:opacity-50"
+                >
+                  {t.unpublishCta}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void runPublication("publish")}
+                  disabled={!canPublish}
+                  className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-background hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {t.publishCta}
+                </button>
+              )}
+              {publicPath ? (
+                <>
+                  <a
+                    href={publicPath}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-border px-3 py-2 text-sm text-accent hover:underline"
+                  >
+                    {t.viewPublic}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void copyPublicLink()}
+                    className="rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-border/30"
+                  >
+                    {copied ? t.copiedLink : t.copyLink}
+                  </button>
+                </>
+              ) : null}
+            </div>
+            {publicationError ? (
+              <p className="text-sm text-red-400">{publicationError}</p>
+            ) : null}
+          </div>
         </aside>
       </div>
     </div>

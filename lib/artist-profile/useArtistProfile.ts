@@ -71,12 +71,44 @@ export function useArtistProfile(wallet: string | undefined, actorRef?: string) 
     [wallet, actorRef]
   );
 
-  return { profile, loading, error, refresh: fetchProfile, saveProfile };
+  const setPublication = useCallback(
+    async (action: "publish" | "unpublish") => {
+      if (!actorRef?.trim()) throw new Error("Actor required");
+      const res = await fetch("/api/artist/profile/publication", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Failed to update publication");
+      setProfile(data);
+      return data as ArtistProfileRecord;
+    },
+    [actorRef]
+  );
+
+  return {
+    profile,
+    loading,
+    error,
+    refresh: fetchProfile,
+    saveProfile,
+    publishProfile: () => setPublication("publish"),
+    unpublishProfile: () => setPublication("unpublish"),
+  };
 }
 
-/** Public fetch by wallet (for artist page / fan view). */
+/** Public fetch by wallet. Returns the published public projection only. */
 export function useArtistProfilePublic(wallet: string | undefined) {
-  const [profile, setProfile] = useState<ArtistProfileRecord | null>(null);
+  const [profile, setProfile] = useState<{
+    name: string;
+    slug: string;
+    bio: string;
+    image: string;
+    banner: string;
+    links: Record<string, string>;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

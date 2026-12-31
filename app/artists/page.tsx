@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { artists } from "@/data/artists";
 import ArtistCard from "@/components/ArtistCard";
+import { listPublicCatalog } from "@/lib/artist-profile/publicCatalog";
 import { getTranslations } from "@/lib/i18n";
 import { getLocaleFromCookie } from "@/lib/locale-server";
+
+export const dynamic = "force-dynamic";
 
 export default async function ArtistsPage() {
   const locale = await getLocaleFromCookie();
   const t = getTranslations(locale);
+  const artists = await listPublicCatalog();
 
   return (
     <div className="min-h-screen px-4 sm:px-6 lg:px-8 py-12">
