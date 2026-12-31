@@ -16,7 +16,7 @@ export default async function ArtistsPage() {
       <div className="max-w-6xl mx-auto">
         <div className="mb-8">
           <Link
-            href="/#marketplace"
+            href="/marketplace"
             className="text-sm text-foreground/60 hover:text-foreground mb-3 inline-block"
           >
             {t.artists.backToArtists}

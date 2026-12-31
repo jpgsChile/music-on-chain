@@ -33,7 +33,7 @@ export default async function ArtistPage({ params }: PageProps) {
     <div className="min-h-screen">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
         <Link
-          href="/#marketplace"
+          href="/marketplace"
           className="text-sm text-foreground/60 hover:text-foreground mb-6 inline-block"
         >
           {t.artistPage.backToMarketplace}
