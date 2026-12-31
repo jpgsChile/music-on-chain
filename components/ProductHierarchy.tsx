@@ -7,7 +7,7 @@ import { useLocale } from "@/lib/locale/LocaleContext";
 /** Product pillars — publish, sell, monetize. No protocol jargon. */
 const PILLARS = [
   { id: "publish", href: "/dashboard/release" },
-  { id: "sell", href: "/#marketplace" },
+  { id: "sell", href: "/marketplace" },
   { id: "monetize", href: "/dashboard" },
   { id: "fans", href: "/fan-dashboard" },
 ] as const;

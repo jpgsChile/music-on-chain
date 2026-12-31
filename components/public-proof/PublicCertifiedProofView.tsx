@@ -1,3 +1,4 @@
+import Link from "next/link";
 import CopyValue from "@/components/public-proof/CopyValue";
 import type { CertifiedHackathonProof } from "@/lib/fan-economy/public-proof/certifiedHackathonProof";
 import { shortenRef } from "@/lib/fan-economy/materialization/presentation";
@@ -59,6 +60,12 @@ export default function PublicCertifiedProofView({
         <p className="text-xs uppercase tracking-[0.18em] text-foreground/45">{t.brand}</p>
         <h1 className="mt-3 text-2xl font-semibold text-foreground">{t.unavailableTitle}</h1>
         <p className="mt-4 text-foreground/70">{t.unavailableBody}</p>
+        <Link
+          href="/marketplace"
+          className="mt-6 inline-block text-accent underline-offset-4 hover:underline"
+        >
+          {getTranslations(locale).hero.ctaMarketplace}
+        </Link>
       </main>
     );
   }

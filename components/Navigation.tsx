@@ -18,7 +18,7 @@ export default function Navigation({ locale }: NavigationProps) {
 
   const links = [
     { href: "/artists", label: t.nav.artists },
-    { href: "/#marketplace", label: t.nav.marketplace },
+    { href: "/marketplace", label: t.nav.marketplace },
     { href: "/fan-dashboard", label: t.nav.fan },
     { href: "/dashboard", label: t.nav.artistStudio },
     { href: "/about", label: t.nav.about },
